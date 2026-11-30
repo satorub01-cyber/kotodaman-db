@@ -66,8 +66,8 @@ get_header();
         // アイコンと名前は非表示にできないようにスキップ
         if ($key === 'icon' || $key === 'name') continue;
         $cat_key = $col['category'] ?? 'basic';
-        if (!isset($grouped_columns[$cat_key])) {
-            $grouped_columns[$cat_key] = [];
+        if (!isset($column_categories[$cat_key])) {
+            $cat_key = 'basic';
         }
         $grouped_columns[$cat_key][$key] = $col;
     }
@@ -89,7 +89,7 @@ get_header();
         </summary>
         <div class="config-content">
             <div class="config-toolbar">
-                <span class="config-help-text">押して表示／非表示を切替（破線枠は検索条件に連動して自動表示中）</span>
+                <span class="config-help-text">押して表示／非表示を切替（破線枠＋「自動」は検索条件に連動して表示中）</span>
                 <button type="button" class="config-reset-btn js-column-reset-btn">初期設定に戻す</button>
             </div>
             <div class="config-categories">
@@ -120,6 +120,14 @@ get_header();
             </div>
         </div>
     </details>
+    <script>
+        try {
+            if (localStorage.getItem('koto_column_panel_open') === '0') {
+                var kotoColBox = document.getElementById('koto-column-config-box');
+                if (kotoColBox) kotoColBox.open = false;
+            }
+        } catch (e) {}
+    </script>
 
     <div class="search-hit-info" style="margin-bottom: 10px; font-weight: bold;">
         該当件数: <span id="hit-count-num">0</span> 件
@@ -272,23 +280,14 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             syncColumnChipStates();
         };
 
-        // 開閉状態の復元（初回はHTMLのopen属性により展開、ユーザーが閉じたら記憶）
-        let isRestoringPanelOpen = false;
+        // 開閉状態の記憶（初期復元は </details> 直後の同期スクリプトでCLS防止済み・非同期toggle重複も除外）
         if (configBox) {
-            const savedPanelOpen = safeStorageGet(panelStorageKey);
-            if (savedPanelOpen === '0') {
-                isRestoringPanelOpen = true;
-                configBox.open = false;
-                isRestoringPanelOpen = false;
-            } else if (savedPanelOpen === '1') {
-                isRestoringPanelOpen = true;
-                configBox.open = true;
-                isRestoringPanelOpen = false;
-            }
-
+            let lastPanelOpenState = configBox.open ? '1' : '0';
             configBox.addEventListener('toggle', function() {
-                if (isRestoringPanelOpen) return;
-                safeStorageSet(panelStorageKey, configBox.open ? '1' : '0');
+                const nextState = configBox.open ? '1' : '0';
+                if (nextState === lastPanelOpenState) return;
+                lastPanelOpenState = nextState;
+                safeStorageSet(panelStorageKey, nextState);
             });
         }
 
