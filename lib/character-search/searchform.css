@@ -669,15 +669,6 @@ details[open]>.tree-summary::after {
     border-bottom: 1px solid #eee;
     display: flex;
     align-items: center;
-    gap: 6px;
-}
-
-.leader-section-label::before {
-    content: '';
-    display: inline-block;
-    width: 3px;
-    height: 12px;
-    border-radius: 2px;
 }
 
 /* 補正セクション - 青系 */
@@ -689,10 +680,6 @@ details[open]>.tree-summary::after {
     color: #2271b1;
 }
 
-.leader-buff-section .leader-section-label::before {
-    background: #2271b1;
-}
-
 /* 対象セクション - 緑系 */
 .leader-target-section {
     border-left: 3px solid #4caf50;
@@ -702,10 +689,6 @@ details[open]>.tree-summary::after {
     color: #2e7d32;
 }
 
-.leader-target-section .leader-section-label::before {
-    background: #4caf50;
-}
-
 /* 条件セクション - オレンジ系 */
 .leader-condition-section {
     border-left: 3px solid #ff9800;
@@ -713,10 +696,6 @@ details[open]>.tree-summary::after {
 
 .leader-condition-section .leader-section-label {
     color: #e65100;
-}
-
-.leader-condition-section .leader-section-label::before {
-    background: #ff9800;
 }
 
 /* セクション内の要素間隔 */

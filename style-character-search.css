@@ -491,18 +491,7 @@
     border-bottom: 1px solid #eee;
     display: flex;
     align-items: center;
-    gap: 6px;
     line-height: 1.3;
-}
-
-.config-category-title::before {
-    content: '';
-    display: inline-block;
-    width: 3px;
-    height: 12px;
-    border-radius: 2px;
-    background: #999;
-    flex-shrink: 0;
 }
 
 /* カテゴリ別色分け（style-character-detail.css スキルバッジ配色準拠） */
@@ -515,10 +504,6 @@
     color: #3d7d86;
 }
 
-.config-category-group[data-category="basic"] .config-category-title::before {
-    background: #51a1ac;
-}
-
 /* ステータス・火力：すごわざバッジ（#c9a64e） */
 .config-category-group[data-category="status"] {
     border-left-color: #c9a64e;
@@ -526,10 +511,6 @@
 
 .config-category-group[data-category="status"] .config-category-title {
     color: #947629;
-}
-
-.config-category-group[data-category="status"] .config-category-title::before {
-    background: #c9a64e;
 }
 
 /* リーダー・バフ：リーダーバッジ（#b55d54） */
@@ -541,10 +522,6 @@
     color: #9e483f;
 }
 
-.config-category-group[data-category="leader_buff"] .config-category-title::before {
-    background: #b55d54;
-}
-
 /* 所属・入手・クエスト：EX祝福バッジ（#38ab00） */
 .config-category-group[data-category="acquisition"] {
     border-left-color: #38ab00;
@@ -552,10 +529,6 @@
 
 .config-category-group[data-category="acquisition"] .config-category-title {
     color: #2b8200;
-}
-
-.config-category-group[data-category="acquisition"] .config-category-title::before {
-    background: #38ab00;
 }
 
 .config-chip-list {
