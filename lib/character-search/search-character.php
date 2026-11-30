@@ -49,27 +49,75 @@ get_header();
     // ▲▲▲ 差し替えここまで ▲▲▲
     ?>
 
-    <details class="column-config-box">
-        <summary class="config-summary">表示列の設定</summary>
+    <?php
+    $column_categories = function_exists('koto_get_column_category_labels')
+        ? koto_get_column_category_labels()
+        : [
+            'basic'       => '基本情報',
+            'status'      => 'ステータス・火力',
+            'leader_buff' => 'リーダー・バフ',
+            'acquisition' => '所属・入手・クエスト',
+        ];
+    $grouped_columns = [];
+    foreach ($column_categories as $cat_key => $cat_label) {
+        $grouped_columns[$cat_key] = [];
+    }
+    foreach ($config as $key => $col) {
+        // アイコンと名前は非表示にできないようにスキップ
+        if ($key === 'icon' || $key === 'name') continue;
+        $cat_key = $col['category'] ?? 'basic';
+        if (!isset($grouped_columns[$cat_key])) {
+            $grouped_columns[$cat_key] = [];
+        }
+        $grouped_columns[$cat_key][$key] = $col;
+    }
+    // 基本情報カテゴリはIDを末尾に寄せて主要列を探しやすくする
+    if (isset($grouped_columns['basic']['id'])) {
+        $id_col = $grouped_columns['basic']['id'];
+        unset($grouped_columns['basic']['id']);
+        $grouped_columns['basic']['id'] = $id_col;
+    }
+    ?>
+
+    <details class="column-config-box" id="koto-column-config-box" open>
+        <summary class="config-summary">
+            <span class="config-summary-main">
+                <span class="config-summary-title">表示列の設定</span>
+                <span class="config-count-badge" id="koto-col-visible-count"></span>
+            </span>
+            <span class="config-summary-toggle" aria-hidden="true"></span>
+        </summary>
         <div class="config-content">
-            <?php foreach ($config as $key => $col): ?>
-                <?php
-                // アイコンと名前は非表示にできないようにスキップ
-                if ($key === 'icon' || $key === 'name') continue;
-
-                // checkboxのラベル (HTMLタグを除去したテキスト優先、なければlabel)
-                $txt_label = $col['txt_label'] ?? strip_tags($col['label']);
-
-                // デフォルト表示状態
-                $is_checked = (!empty($col['show']) && $col['show']) ? 'checked' : '';
-                ?>
-                <label>
-                    <input type="checkbox" class="col-toggle"
-                        data-target="<?php echo esc_attr($col['class']); ?>"
-                        <?php echo $is_checked; ?>>
-                    <?php echo esc_html($txt_label); ?>
-                </label>
-            <?php endforeach; ?>
+            <div class="config-toolbar">
+                <span class="config-help-text">押して表示／非表示を切替（破線枠は検索条件に連動して自動表示中）</span>
+                <button type="button" class="config-reset-btn js-column-reset-btn">初期設定に戻す</button>
+            </div>
+            <div class="config-categories">
+                <?php foreach ($column_categories as $cat_key => $cat_label): ?>
+                    <?php if (empty($grouped_columns[$cat_key])) continue; ?>
+                    <div class="config-category-group" data-category="<?php echo esc_attr($cat_key); ?>">
+                        <div class="config-category-title"><?php echo esc_html($cat_label); ?></div>
+                        <div class="config-chip-list">
+                            <?php foreach ($grouped_columns[$cat_key] as $key => $col): ?>
+                                <?php
+                                $txt_label = $col['txt_label'] ?? strip_tags($col['label']);
+                                $is_default_show = !empty($col['show']);
+                                $is_checked = $is_default_show ? 'checked' : '';
+                                ?>
+                                <label class="col-toggle-chip<?php echo $is_default_show ? ' is-checked' : ''; ?>" data-col-class="<?php echo esc_attr($col['class']); ?>">
+                                    <input type="checkbox" class="col-toggle"
+                                        data-target="<?php echo esc_attr($col['class']); ?>"
+                                        data-col-key="<?php echo esc_attr($key); ?>"
+                                        data-col-category="<?php echo esc_attr($cat_key); ?>"
+                                        data-default-show="<?php echo $is_default_show ? '1' : '0'; ?>"
+                                        <?php echo $is_checked; ?>>
+                                    <span class="col-toggle-chip-label"><?php echo esc_html($txt_label); ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
         </div>
     </details>
 
@@ -147,8 +195,34 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const table = document.querySelector('.koto-chara-table');
-        const checkboxes = document.querySelectorAll('.col-toggle');
+        const configBox = document.getElementById('koto-column-config-box');
+        const visibleCountEl = document.getElementById('koto-col-visible-count');
+        const resetBtn = document.querySelector('.js-column-reset-btn');
+        const checkboxes = Array.from(document.querySelectorAll('.col-toggle'));
         const storageKey = 'koto_column_settings';
+        const panelStorageKey = 'koto_column_panel_open';
+
+        const safeStorageGet = (key) => {
+            try {
+                return localStorage.getItem(key);
+            } catch (e) {
+                return null;
+            }
+        };
+        const safeStorageSet = (key, val) => {
+            try {
+                localStorage.setItem(key, val);
+            } catch (e) {
+                // プライベートブラウジング等は無視
+            }
+        };
+        const safeStorageRemove = (key) => {
+            try {
+                localStorage.removeItem(key);
+            } catch (e) {
+                // 無視
+            }
+        };
 
         // 指定クラスの列を表示/非表示にする関数（テーブル1要素のCSSクラス切替）
         const toggleColumn = (targetClass, isVisible) => {
@@ -156,39 +230,100 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             table.classList.toggle('hide-' + targetClass, !isVisible);
         };
 
+        // 現在の手動ON列数を取得
+        const getManualVisibleCount = () => checkboxes.filter(cb => cb.checked).length;
+
+        // チップ見た目（ON/OFF・検索連動自動表示）と表示列数バッジを同期
+        const syncColumnChipStates = () => {
+            let manualCount = 0;
+            let autoOnlyCount = 0;
+
+            checkboxes.forEach(cb => {
+                const chip = cb.closest('.col-toggle-chip');
+                const targetClass = cb.dataset.target;
+                const isManualOn = cb.checked;
+                const isAutoActive = Boolean(table && targetClass && table.classList.contains('active-' + targetClass));
+
+                if (isManualOn) {
+                    manualCount++;
+                } else if (isAutoActive) {
+                    autoOnlyCount++;
+                }
+
+                if (chip) {
+                    chip.classList.toggle('is-checked', isManualOn);
+                    chip.classList.toggle('is-auto-visible', !isManualOn && isAutoActive);
+                }
+            });
+
+            if (visibleCountEl) {
+                const baseText = `${manualCount} / ${checkboxes.length}列表示`;
+                visibleCountEl.textContent = autoOnlyCount > 0 ? `${baseText}（+自動${autoOnlyCount}）` : baseText;
+            }
+        };
+
+        window.syncColumnChipStates = syncColumnChipStates;
+
         // ★修正ポイント：search-engine.js からも呼び出せるように window オブジェクトに入れる
         window.applyCurrentColumnSettings = () => {
             checkboxes.forEach(cb => {
                 toggleColumn(cb.dataset.target, cb.checked);
             });
+            syncColumnChipStates();
         };
+
+        // 開閉状態の復元（初回はHTMLのopen属性により展開、ユーザーが閉じたら記憶）
+        let isRestoringPanelOpen = false;
+        if (configBox) {
+            const savedPanelOpen = safeStorageGet(panelStorageKey);
+            if (savedPanelOpen === '0') {
+                isRestoringPanelOpen = true;
+                configBox.open = false;
+                isRestoringPanelOpen = false;
+            } else if (savedPanelOpen === '1') {
+                isRestoringPanelOpen = true;
+                configBox.open = true;
+                isRestoringPanelOpen = false;
+            }
+
+            configBox.addEventListener('toggle', function() {
+                if (isRestoringPanelOpen) return;
+                safeStorageSet(panelStorageKey, configBox.open ? '1' : '0');
+            });
+        }
+
+        // 現在の列設定エントリ一覧を生成（GA4分析用）
+        const collectColumnEntries = () => checkboxes.map(cb => ({
+            columnKey: cb.dataset.colKey || cb.dataset.target || '',
+            columnCategory: cb.dataset.colCategory || 'basic',
+            isVisible: cb.checked,
+            isDefaultVisible: cb.dataset.defaultShow === '1'
+        }));
 
         // 設定読み込み
         const loadSettings = () => {
-            const saved = localStorage.getItem(storageKey);
+            const saved = safeStorageGet(storageKey);
             if (saved) {
                 try {
                     const hiddenCols = JSON.parse(saved);
                     if (Array.isArray(hiddenCols)) {
                         checkboxes.forEach(cb => {
                             const target = cb.dataset.target;
-                            if (hiddenCols.includes(target)) {
-                                cb.checked = false;
-                                toggleColumn(target, false);
-                            } else {
-                                cb.checked = true;
-                                toggleColumn(target, true);
-                            }
+                            const isVisible = !hiddenCols.includes(target);
+                            cb.checked = isVisible;
+                            toggleColumn(target, isVisible);
                         });
+                        syncColumnChipStates();
                         return;
                     }
                 } catch (e) {
-                    localStorage.removeItem(storageKey);
+                    safeStorageRemove(storageKey);
                 }
             }
             checkboxes.forEach(cb => {
                 toggleColumn(cb.dataset.target, cb.checked);
             });
+            syncColumnChipStates();
         };
 
         // 設定保存
@@ -197,19 +332,55 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             checkboxes.forEach(cb => {
                 if (!cb.checked) hiddenCols.push(cb.dataset.target);
             });
-            localStorage.setItem(storageKey, JSON.stringify(hiddenCols));
+            safeStorageSet(storageKey, JSON.stringify(hiddenCols));
         };
+
+        // 初期設定に戻す
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function() {
+                checkboxes.forEach(cb => {
+                    const defaultShow = cb.dataset.defaultShow === '1';
+                    cb.checked = defaultShow;
+                    toggleColumn(cb.dataset.target, defaultShow);
+                });
+                safeStorageRemove(storageKey);
+                syncColumnChipStates();
+
+                if (typeof window.sendGA4ColumnToggleEvent === 'function') {
+                    window.sendGA4ColumnToggleEvent({
+                        columnKey: 'all',
+                        columnCategory: 'all',
+                        action: 'reset',
+                        isDefaultVisible: true,
+                        visibleColumnCount: getManualVisibleCount()
+                    });
+                }
+            });
+        }
 
         // イベントリスナー登録
         checkboxes.forEach(cb => {
             cb.addEventListener('change', function() {
                 toggleColumn(this.dataset.target, this.checked);
                 saveSettings();
+                syncColumnChipStates();
+
+                if (typeof window.sendGA4ColumnToggleEvent === 'function') {
+                    window.sendGA4ColumnToggleEvent({
+                        columnKey: this.dataset.colKey || this.dataset.target || '',
+                        columnCategory: this.dataset.colCategory || 'basic',
+                        action: this.checked ? 'show' : 'hide',
+                        isDefaultVisible: this.dataset.defaultShow === '1',
+                        visibleColumnCount: getManualVisibleCount()
+                    });
+                }
             });
         });
 
-        // 初期実行
+        // 初期実行 + デフォルトから変更して定着利用している列を1セッション1回計測
         loadSettings();
-
+        if (typeof window.sendGA4ColumnStateEvents === 'function') {
+            window.sendGA4ColumnStateEvents(collectColumnEntries());
+        }
     });
 </script>

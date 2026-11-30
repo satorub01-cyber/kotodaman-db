@@ -11,15 +11,16 @@ status: stable
 本書は、コトダマンDBのキャラクター検索における **GA4計測イベント仕様**、**GA4管理画面の初期設定手順**、および **目的別の探索レポート作成・分析方法** をまとめた実務マニュアルです。
 
 主な実装箇所:
-* イベント生成・送信・重複抑止・ソート計測: [search-engine.js](../lib/character-search/search-engine.js)
+* イベント生成・送信・重複抑止・ソート/列計測: [search-engine.js](../lib/character-search/search-engine.js)
 * モーダル操作区分・他ページ遷移マーカー・リセット連携: [searchform.js](../lib/character-search/searchform.js)
+* 表示列設定UI・開閉記憶・列計測トリガー: [search-character.php](../lib/character-search/search-character.php) / [chara-list-functions.php](../lib/character-search/chara-list-functions.php)
 * 自動検証テスト: [test-search-analytics.js](../lib/character-search/test-search-analytics.js)
 
 ---
 
 ## 1. イベント設計の全体像と役割分担
 
-GA4（管理画面の標準レポート・探索レポート）の仕様制限（**フラットパラメータのみ対応**・**1値100文字上限**・**カスタムディメンション上限50個**）を踏まえ、4つのイベントに役割を分離しています。
+GA4（管理画面の標準レポート・探索レポート）の仕様制限（**フラットパラメータのみ対応**・**1値100文字上限**・**カスタムディメンション上限50個**）を踏まえ、6つのイベントに役割を分離しています。
 
 ```mermaid
 flowchart TD
@@ -53,6 +54,8 @@ flowchart TD
     Dedup --> E3
 
     Sort["テーブルヘッダー ソートクリック"] --> E4["character_search_sort (ソート操作ごとに1回)"]
+    ColToggle["表示列チップON/OFF・初期設定に戻す"] --> E5["character_search_column_toggle (列操作ごとに1回)"]
+    ColState["検索結果ページ訪問時 localStorageカスタム設定"] --> E6["character_search_column_state (1セッション1回・変更列のみ)"]
 ```
 
 ### 各イベントの役割
@@ -63,11 +66,14 @@ flowchart TD
 | **`character_search_filter`** | OFF | 使用したフィルター項目（全25種）ごとに1回 | **どの検索項目が使われがちか／未使用かの横断ランキング**、項目別の頻出値・タグ傾向、AND検索比率 |
 | **`character_search_sort`** | OFF | ソートクリックごとに1回 | どのソート項目（火力指数・HP/ATK・実装日等）が使われがちか／未使用かのランキング |
 | **`moji_search`** | OFF | 使用可能文字のユニーク1文字ごとに1回 | 単一文字（`い`・`う`・`ん` 等）ごとの需要ランキング・新降臨週のトレンド把握 |
+| **`character_search_column_toggle`** | OFF | 列チップのON/OFF・リセットごとに1回 | **どの非表示列がよく追加され、どのデフォルト列がよく隠されるか**（操作ベース分析） |
+| **`character_search_column_state`** | OFF | 1セッション初回・デフォルト変更列ごとに1回 | **`localStorage` に保存して継続的に使い続けている定番列**の把握（定着ベース分析） |
 
 > [!NOTE]
 > **なぜイベントを分けているのか？**
 > * **`character_search` と `character_search_filter` の分離**: 1つのイベントに `filter_attr`, `filter_gimmick`, ... と25個のパラメータを並べると、GA4探索レポートで「全検索項目の利用回数ランキング」を1枚の表にできず、カスタムディメンション枠（上限50）も圧迫します。親（1検索=1回）と子（1項目=1回）に分けることで、**キーイベント件数を汚さず**、かつ **`filter_key` 別イベント数 ÷ `character_search` 総数 ＝ 各検索項目の正確な利用率（%）** を算出できます。
 > * **`moji_search` を残して `search-engine.js` に統合した理由**: 複数文字入力（例: `あいう`）をGA4管理画面の探索レポートだけで後から1文字ずつ分解してランキング化することはできないため、単一文字需要の分析用に残しています。旧実装の `searchform.js` 300msデバウンス送信（IME変換中誤送信・多重計上の原因）は廃止し、`character_search` と同期・カタカナ→ひらがな統一のうえ1文字1回に一本化しています。追加のカスタムディメンション消費は0個です。
+> * **`character_search_column_toggle` と `character_search_column_state` の2層計測**: 表示列設定は `localStorage` に保存されて次回も引き継がれるため、クリック操作だけだと「一度ONにしてずっと表示し続けているヘビーユーザーの定番列」が2日目以降カウントされません。操作イベントと1セッション1回の定着イベントを共通パラメータで併用することで、瞬間操作と継続利用の両方を過不足なく測れます。
 
 ### 発火タイミングとノイズ防止ルール
 
@@ -75,6 +81,7 @@ flowchart TD
 2. **他ページからの遷移 (`nav_landing`)**: トップページやキャラ詳細ページ等から検索実行して遷移する際、有効な検索条件がある場合のみ `sessionStorage` に30秒有効のマーカーを保存し、検索結果ページ着地・初回絞り込み完了時に1回だけ計測します。**ブックマークやSNS共有URLからの直接訪問やF5リロードでは発火しません**。
 3. **リアルタイム入力 (`live_input`)**: 検索結果ページのモーダル外入力は、画面描画（200ms）とは別に **1,800ms 停止後**に確定送信します（IME変換中・モーダル開放中は送信しません）。
 4. **同一条件の重複抑止**: 直前に送信した検索条件と完全一致する場合は再送信しません（例: リアルタイム入力で確定送信された直後に「検索」ボタンを押しても二重計上されない）。条件クリア（リセット）または別条件への変更後に再検索した場合は計測されます。
+5. **表示列の定着イベント抑止**: `character_search_column_state` は `sessionStorage`（`koto_ga_column_state_sent`）により1セッション1回のみ発火し、かつデフォルト表示と異なる列（`retained_show` / `retained_hide`）だけを送るためデフォルト列のノイズが発生しません。
 
 ---
 
@@ -84,12 +91,12 @@ flowchart TD
 
 > [!IMPORTANT]
 > * カスタムディメンション／指標は **登録した時点以降のデータ** に反映されます（過去分には遡及されません）。登録からレポート反映まで通常 **24〜48時間** かかります。
-> * 新規消費枠は **カスタムディメンション最大15個（既存 `search_char` 流用時は14個）・カスタム指標3個** です（GA4無料版上限は各50個）。
+> * 新規消費枠は **カスタムディメンション最大19個（既存 `search_char` 流用時は18個）・カスタム指標4個** です（GA4無料版上限は各50個）。
 
 ### 手順①: キーイベントの確認
 1. GA4左メニュー **管理 > データの表示 > イベント**（または **キーイベント**）を開く。
 2. **`character_search` のみ**「キーイベントとしてマークを付ける」が ON になっていることを確認する。
-3. `character_search_filter` / `character_search_sort` / `moji_search` は **OFF のまま** にする（ONにすると検索1回で複数件のキーイベントが計上されてしまいます）。
+3. `character_search_filter` / `character_search_sort` / `moji_search` / `character_search_column_toggle` / `character_search_column_state` は **OFF のまま** にする（ONにすると検索1回で複数件のキーイベントが計上されてしまいます）。
 
 ### 手順②: カスタムディメンションの登録（管理 > データの表示 > カスタム定義 > カスタムディメンションを作成）
 
@@ -108,9 +115,13 @@ flowchart TD
 | 必須 | 0件検索フラグ | `is_zero_result` | `character_search` | ヒット0件なら `true`、1件以上なら `false` |
 | 必須 | 使用可能文字 | `search_char` | `character_search`, `moji_search` | 検索文字（既存登録済みならそのまま流用） |
 | 必須 | ソート項目 | `sort_key` | `character_search_sort` | 全17種のソートキー（`firepower_index`, `hp120`, `date` 等） |
+| 必須 | 表示列キー | `column_key` | `character_search_column_toggle`, `character_search_column_state` | 全27種の列キー（`power`, `heal`, `ls_summary`, `date` 等。リセット時は `all`） |
+| 必須 | 表示列操作種別 | `column_action` | `character_search_column_toggle`, `character_search_column_state` | `show` / `hide` / `reset` / `retained_show` / `retained_hide` |
+| 推奨 | 表示列カテゴリ | `column_category` | `character_search_column_toggle`, `character_search_column_state` | `basic` / `status` / `leader_buff` / `acquisition`（リセット時は `all`） |
 | 推奨 | 検索バーモード | `search_mode` | `character_search` | 上部トグル状態（`freeword` / `char`） |
 | 推奨 | AND検索使用フラグ | `has_and_relation` | `character_search` | デフォルトOR項目をANDへ変更した検索なら `true` |
 | 推奨 | ソート順 | `sort_order` | `character_search_sort` | `ASC` / `DESC` |
+| 任意 | デフォルト表示列フラグ | `is_default_visible` | `character_search_column_toggle`, `character_search_column_state` | 初期表示列なら `true`、初期非表示列なら `false` |
 | 任意 | ソート時フィルタ有無 | `has_active_filter` | `character_search_sort` | 絞り込み中なら `true`、全件表示中なら `false` |
 
 ### 手順③: カスタム指標の登録（管理 > データの表示 > カスタム定義 > カスタム指標を作成）
@@ -122,12 +133,13 @@ flowchart TD
 | 必須 | 検索ヒット件数 | `result_count` | `character_search`, `character_search_sort` | 絞り込み結果のキャラクター数 |
 | 必須 | 検索フィルタ数 | `filter_count` | `character_search` | 1検索で併用された検索項目数（1, 2, 3...） |
 | 推奨 | フィルタ選択値数 | `filter_value_count` | `character_search_filter` | 1フィルタ内で選ばれた値・文字・条件の個数 |
+| 推奨 | 手動表示列数 | `visible_column_count` | `character_search_column_toggle`, `character_search_column_state` | 操作／訪問時点で手動ONになっている列の合計数 |
 
 ---
 
 ## 3. 目的別 GA4 探索レポート作成レシピ＆分析方法
 
-GA4左メニュー **探索 > 自由形式** で、1つの探索ブックの中に目的別のタブ（以下8レシピ）をまとめて作っておくと、定期的なサイト改善レビューが非常にスムーズになります。
+GA4左メニュー **探索 > 自由形式** で、1つの探索ブックの中に目的別のタブ（以下9レシピ）をまとめて作っておくと、定期的なサイト改善レビューが非常にスムーズになります。
 
 ---
 
@@ -314,19 +326,44 @@ GA4左メニュー **探索 > 自由形式** で、1つの探索ブックの中�
 
 ---
 
+### レポート⑨: どの表示列が使われがちか／隠されがちか（操作＆継続定着分析）
+
+#### 分析目的
+* ユーザーが**手動で追加表示（ON）しがちな列**と、逆に**デフォルト表示なのに隠されがち（OFF）な列**、さらに**`localStorage` に保存して継続的に使い続けているヘビーユーザーの定番列**を把握する。
+* デフォルト表示列（`chara-list-functions.php` の `'show' => true`）の入れ替えや、カテゴリ配置・スマホ初期表示の最適化根拠を得る。
+
+#### 探索レポート設定手順（タブ名例: `9_表示列利用状況`）
+* **手法**: 自由形式
+* **変数 > ディメンション**: `イベント名`, `表示列カテゴリ (column_category)`, `表示列キー (column_key)`, `表示列操作種別 (column_action)`, `デフォルト表示列フラグ (is_default_visible)`
+* **変数 > 指標**: `イベント数`, `総ユーザー数`, `手動表示列数 (visible_column_count)`
+* **タブの設定**:
+  * **行**: `表示列カテゴリ`、`表示列キー`
+  * **列**: `表示列操作種別`（`show` / `hide` / `retained_show` / `retained_hide` / `reset` が横並びで比較できる！）
+  * **値**: `総ユーザー数`、`イベント数`（継続定着を見る際は `総ユーザー数` 基準が歪みにくく推奨）
+  * **表示する行数**: `50`
+  * **フィルタ**: `イベント名` **正規表現に一致** `^(character_search_column_toggle|character_search_column_state)$`
+
+#### 読み解き方・改善アクション
+* **`show` と `retained_show` がともに多い非表示列**（例: `power` 火力指数、`ls_summary` リーダーサマリー等）: 多くのユーザーが毎回ONにして使っている人気列。**デフォルト表示（`'show' => true`）への昇格候補**。
+* **`hide` と `retained_hide` が多いデフォルト列**: ユーザーにとって不要または邪魔になっている列。**デフォルト非表示（`'show' => false`）への降格候補**。
+* **第4章の全27種 `column_key` カタログにあるのに `show` / `retained_show` がほぼ0の列**: 検索結果テーブルでほとんど参照されていない列。UI上の優先度下げや列統合の検討材料になる。
+* **`reset` が多い場合**: ユーザーが列を増やしすぎて戻したくなっているサイン。
+
+---
+
 ### 定期レビュー運用サイクルの目安
 
 | 頻度 | 見るべきレポート | 主な確認内容 |
 | :--- | :--- | :--- |
 | **週次**（新ガチャ・新降臨後） | レポート②・④・⑧ | 新規ギミック／クエスト／文字の急上昇トレンド、新キャラ追加直後の0件検索・データ入力漏れチェック |
-| **月次** | レポート①・③・⑦ | 全25検索項目・全17ソート項目の利用率推移、定番組み合わせの変化 |
-| **四半期** | レポート①・⑤・⑥ | 未使用機能の整理・UIレイアウト見直し、デフォルト設定（AND/OR・初期表示列）の最適化 |
+| **月次** | レポート①・③・⑦・⑨ | 全25検索項目・全17ソート項目・全27表示列の利用率推移、定番組み合わせの変化 |
+| **四半期** | レポート①・⑤・⑥・⑨ | 未使用機能の整理・UIレイアウト見直し、デフォルト設定（AND/OR・初期表示列の昇格/降格）の最適化 |
 
 ---
 
-## 4. 全25種 `filter_key` ＆ 全17種 `sort_key` 完全カタログ（未使用チェック表）
+## 4. 全25種 `filter_key`・全17種 `sort_key`・全27種 `column_key` 完全カタログ（未使用チェック表）
 
-レポート①およびレポート⑦の結果と以下の一覧を突き合わせることで、**一度も使われていない項目（0回）**を漏れなく洗い出せます。
+レポート①・⑦・⑨の結果と以下の一覧を突き合わせることで、**一度も使われていない項目（0回）**を漏れなく洗い出せます。
 
 ### 全25種 `filter_key` 一覧
 
@@ -362,6 +399,17 @@ GA4左メニュー **探索 > 自由形式** で、1つの探索ブックの中�
 
 `id`, `name_ruby`, `attr`, `spe`, `rarity`, `hp99`, `atk99`, `hp120`, `atk120`, `ls_hp`, `ls_atk`, `buff_board`, `buff_hand`, `debuff`, `date`, `firepower_index`, `healingpower_index`
 
+### 全27種 `column_key` 一覧（表示切替対象列）
+
+| `column_category` | `column_key`（カッコ内は初期表示） |
+| :--- | :--- |
+| `basic`（基本情報・9列） | `moji`（ON）, `gimmick`（ON）, `date`（ON）, `moji_axis`（OFF）, `attr`（OFF）, `species`（OFF）, `rarity`（OFF）, `cv`（OFF）, `id`（OFF） |
+| `status`（ステータス・火力・6列） | `hp120`（ON）, `atk120`（ON）, `hp99`（OFF）, `atk99`（OFF）, `power`（OFF）, `heal`（OFF） |
+| `leader_buff`（リーダー・バフ・6列） | `ls_hp`（OFF）, `ls_atk`（OFF）, `ls_summary`（OFF）, `buff_board`（OFF）, `buff_hand`（OFF）, `debuff`（OFF） |
+| `acquisition`（所属・入手・クエスト・6列） | `group`（OFF）, `event`（OFF）, `sub_event`（OFF）, `guerilla_root`（OFF）, `quest`（OFF）, `acq`（OFF） |
+
+※ 固定表示の `icon`・`name` は切替対象外のため計測に含みません。リセット操作時は `column_key = 'all'`, `column_category = 'all'`, `column_action = 'reset'` で送信されます。
+
 ---
 
 ## 5. デバッグ検証・メンテナンス手順
@@ -371,7 +419,7 @@ GA4左メニュー **探索 > 自由形式** で、1つの探索ブックの中�
    ```javascript
    window.KOTO_GA_DEBUG = true;
    ```
-2. 検索・モーダル適用・ソート操作を行うと、コンソールに `[KotoGA4] character_search { ... }` の形式で送信ペイロードが出力されます（`www.kotodaman-db.com` 以外では実際の `gtag()` 送信は行われないため本番データを汚しません）。
+2. 検索・モーダル適用・ソート操作・表示列のON/OFFを行うと、コンソールに `[KotoGA4] character_search { ... }` の形式で送信ペイロードが出力されます（`www.kotodaman-db.com` 以外では実際の `gtag()` 送信は行われないため本番データを汚しません）。
 3. 本番公開後の最終確認は、シークレットウィンドウ（未ログイン状態）＋ Chrome 拡張 **Google Analytics Debugger** を有効にして GA4 の **管理 > データの表示 > DebugView** で各イベントとパラメータ受信を確認してください。
 
 ### 自動テスト実行
@@ -380,8 +428,11 @@ node lib/character-search/test-search-analytics.js
 ```
 ※ `all_characters_search.json` があるローカル開発環境では `node lib/character-search/test-search-engine.js` 内からも自動実行されます。
 
-### 新規検索フィルターを追加した時のメンテナンス
-検索フォームに新しいフィルタ項目を追加した場合は、以下3箇所を連動更新してください：
-1. [search-engine.js](../lib/character-search/search-engine.js) の `collectSearchState()` および `buildSearchAnalyticsPayload()` に新 `filter_key` を追加。
-2. [test-search-analytics.js](../lib/character-search/test-search-analytics.js) の全項目網羅テストに新 `filter_key` を追加して検証。
-3. 本書第4章の「全25種 `filter_key` 一覧」に追記（件数も更新）。
+### 新規検索フィルター・新規表示列を追加した時のメンテナンス
+* **新規検索フィルター追加時**:
+  1. [search-engine.js](../lib/character-search/search-engine.js) の `collectSearchState()` および `buildSearchAnalyticsPayload()` に新 `filter_key` を追加。
+  2. [test-search-analytics.js](../lib/character-search/test-search-analytics.js) の全項目網羅テストに新 `filter_key` を追加して検証。
+  3. 本書第4章の「全25種 `filter_key` 一覧」に追記（件数も更新）。
+* **新規表示列追加時**:
+  1. [chara-list-functions.php](../lib/character-search/chara-list-functions.php) の `koto_get_column_config()` に `'category'`（`basic` / `status` / `leader_buff` / `acquisition`）を必ず指定する（`search-character.php` が自動的にチップ描画とGA4列計測へ連動します）。
+  2. 本書第4章の「全27種 `column_key` 一覧」に追記。
