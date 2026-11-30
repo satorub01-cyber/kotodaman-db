@@ -364,50 +364,278 @@
     color: #444;
 }
 
-/* 設定ボックス */
+/* 表示列の設定ボックス（カテゴリ別カードUI） */
 .column-config-box {
-    margin-bottom: 15px;
+    margin-bottom: 14px;
     border: 1px solid #ddd;
     border-radius: 4px;
     background: #fafafa;
+    overflow: hidden;
 }
 
 .config-summary {
-    padding: 10px 15px;
+    padding: 9px 14px;
     cursor: pointer;
     font-weight: bold;
     list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7ede3;
+    color: #333;
+    user-select: none;
 }
 
 .config-summary::-webkit-details-marker {
     display: none;
 }
 
-.config-summary::after {
-    content: '+';
-    float: right;
-    font-weight: bold;
+.config-summary-main {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
-.column-config-box[open] .config-summary::after {
-    content: '-';
+.config-summary-title {
+    font-size: 0.95rem;
+}
+
+.config-count-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #444;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    padding: 1px 7px;
+    line-height: 1.4;
+}
+
+.config-summary-toggle {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #555;
+    white-space: nowrap;
+}
+
+.config-summary-toggle::before {
+    content: '開く ▼';
+}
+
+.column-config-box[open] .config-summary-toggle::before {
+    content: '閉じる ▲';
 }
 
 .config-content {
-    padding: 10px 15px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    border-top: 1px solid #eee;
+    padding: 10px 12px 12px;
+    border-top: 1px solid #ddd;
 }
 
-.config-content label {
-    font-size: 0.9em;
-    cursor: pointer;
+.config-toolbar {
     display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #ddd;
+}
+
+.config-help-text {
+    font-size: 0.78rem;
+    color: #555;
+}
+
+.config-reset-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #333;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.config-reset-btn:hover {
+    background: #f0f0f0;
+    border-color: #999;
+}
+
+.config-categories {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.config-category-group {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #ddd;
+    border-left: 3px solid #999;
+    border-radius: 4px;
+    padding: 8px 10px;
+    background: #fff;
+}
+
+.config-category-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: #555;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.3;
+}
+
+.config-category-title::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 12px;
+    border-radius: 2px;
+    background: #999;
+    flex-shrink: 0;
+}
+
+/* カテゴリ別色分け（style-character-detail.css スキルバッジ配色準拠） */
+/* 基本情報：とくせいバッジ（#51a1ac） */
+.config-category-group[data-category="basic"] {
+    border-left-color: #51a1ac;
+}
+
+.config-category-group[data-category="basic"] .config-category-title {
+    color: #3d7d86;
+}
+
+.config-category-group[data-category="basic"] .config-category-title::before {
+    background: #51a1ac;
+}
+
+/* ステータス・火力：すごわざバッジ（#c9a64e） */
+.config-category-group[data-category="status"] {
+    border-left-color: #c9a64e;
+}
+
+.config-category-group[data-category="status"] .config-category-title {
+    color: #947629;
+}
+
+.config-category-group[data-category="status"] .config-category-title::before {
+    background: #c9a64e;
+}
+
+/* リーダー・バフ：リーダーバッジ（#b55d54） */
+.config-category-group[data-category="leader_buff"] {
+    border-left-color: #b55d54;
+}
+
+.config-category-group[data-category="leader_buff"] .config-category-title {
+    color: #9e483f;
+}
+
+.config-category-group[data-category="leader_buff"] .config-category-title::before {
+    background: #b55d54;
+}
+
+/* 所属・入手・クエスト：EX祝福バッジ（#38ab00） */
+.config-category-group[data-category="acquisition"] {
+    border-left-color: #38ab00;
+}
+
+.config-category-group[data-category="acquisition"] .config-category-title {
+    color: #2b8200;
+}
+
+.config-category-group[data-category="acquisition"] .config-category-title::before {
+    background: #38ab00;
+}
+
+.config-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.col-toggle-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    color: #444;
+    background: #fafafa;
+    border: 1px solid #d5d5d5;
+    border-radius: 3px;
+    cursor: pointer;
     user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.col-toggle-chip:hover {
+    border-color: #888;
+    background: #efefef;
+    color: #222;
+}
+
+.col-toggle-chip:focus-within {
+    outline: 2px solid #444;
+    outline-offset: 1px;
+}
+
+.col-toggle-chip .col-toggle {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+}
+
+.col-toggle-chip-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.col-toggle-chip.is-checked {
+    background: #2f3337;
+    border-color: #2f3337;
+    color: #fff;
+    font-weight: 600;
+}
+
+.col-toggle-chip.is-checked:hover {
+    background: #43484d;
+    border-color: #43484d;
+    color: #fff;
+}
+
+.col-toggle-chip.is-auto-visible {
+    background: #ededed;
+    border: 1px dashed #555;
+    color: #222;
+    font-weight: 700;
+}
+
+.col-toggle-chip.is-auto-visible .col-toggle-chip-label::before {
+    content: '自動';
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    background: #555;
+    color: #fff;
+    font-size: 0.68em;
+    font-weight: 700;
+    line-height: 1.4;
 }
 
 .col-hidden {
@@ -813,4 +1041,106 @@
 
 .koto-show-all-btn:hover {
     background: #f0f6fb;
+}
+
+/* =========================================================
+ * 検索一致ハイライト（文字・ギミック：カラーバリアフリー＆高視認性）
+ * ※ 全8属性の文字色（光/天/虹を含む）を損なわず、輝度差・枠線・反転・記号で識別可能にする
+ * ========================================================= */
+.td-moji .char-link-item {
+    border: 1.5px solid transparent;
+    border-radius: 4px;
+    padding: 0 3px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.td-moji .char-link-item.is-search-match {
+    background: #e8f2fa;
+    border-color: #2271b1;
+}
+
+.td-gimmick .gimmick-list a {
+    text-decoration: none;
+}
+
+.td-gimmick .badge-gimmick {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #f0f0f0;
+    border: 1px solid #ddd;
+    color: #333;
+    font-size: 0.85em;
+    line-height: 1.4;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.td-gimmick .badge-gimmick.is-search-match {
+    background: #2271b1;
+    border: 1px solid #2271b1;
+    color: #fff;
+    font-weight: 700;
+}
+
+.td-gimmick .badge-gimmick.is-search-match::before {
+    content: '✓ ';
+    font-weight: 700;
+}
+
+/* 表示列設定パネル：スマホ向け省スペース調整 */
+@media (max-width: 768px) {
+    .config-summary {
+        padding: 8px 10px;
+    }
+
+    .config-summary-title {
+        font-size: 0.88rem;
+    }
+
+    .config-count-badge {
+        font-size: 0.72rem;
+        padding: 1px 7px;
+    }
+
+    .config-content {
+        padding: 8px 10px 10px;
+    }
+
+    .config-toolbar {
+        margin-bottom: 8px;
+        padding-bottom: 6px;
+        gap: 6px;
+    }
+
+    .config-help-text {
+        font-size: 0.72rem;
+    }
+
+    .config-reset-btn {
+        padding: 3px 9px;
+        font-size: 0.74rem;
+    }
+
+    .config-categories {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .config-category-group {
+        padding: 7px 9px;
+    }
+
+    .config-category-title {
+        font-size: 12px;
+        margin-bottom: 6px;
+    }
+
+    .config-chip-list {
+        gap: 4px;
+    }
+
+    .col-toggle-chip {
+        padding: 3px 8px;
+        font-size: 0.76rem;
+    }
 }

@@ -2,6 +2,16 @@
 // =================================================================
 //  ★Step 0: マスター設定 (ここですべてを管理する)
 // =================================================================
+function koto_get_column_category_labels()
+{
+    return [
+        'basic'       => '基本情報',
+        'status'      => 'ステータス・火力',
+        'leader_buff' => 'リーダー・バフ',
+        'acquisition' => '所属・入手・クエスト',
+    ];
+}
+
 function koto_get_column_config()
 {
     return [
@@ -16,6 +26,7 @@ function koto_get_column_config()
         'id'   => [
             'label' => 'ID',
             'class' => 'col-id',
+            'category' => 'basic',
             'sort'  => 'id',
             'show'  => false,
             'header_class' => 'th-id',
@@ -33,6 +44,7 @@ function koto_get_column_config()
         'moji' => [
             'label' => '文字',
             'class' => 'col-moji',
+            'category' => 'basic',
             'sort'  => null,
             'show'  => true,
             'header_class' => 'th-moji',
@@ -41,6 +53,7 @@ function koto_get_column_config()
         'moji_axis' => [
             'label' => '文字軸',
             'class' => 'col-moji-axis',
+            'category' => 'basic',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-moji-axis',
@@ -49,6 +62,7 @@ function koto_get_column_config()
         'attr' => [
             'label' => '属性',
             'class' => 'col-attr',
+            'category' => 'basic',
             'sort'  => 'attr',
             'meta'  => '_sort_attr_index',
             'type'  => 'NUMERIC',
@@ -59,6 +73,7 @@ function koto_get_column_config()
         'species' => [
             'label' => '種族',
             'class' => 'col-species',
+            'category' => 'basic',
             'sort'  => 'spe',
             'meta'  => '_sort_species_index',
             'type'  => 'NUMERIC',
@@ -69,6 +84,7 @@ function koto_get_column_config()
         'rarity' => [
             'label' => 'レアリティ',
             'class' => 'col-rarity',
+            'category' => 'basic',
             'sort'  => 'rarity',
             'type'  => 'NUMERIC',
             'show'  => false,
@@ -78,6 +94,7 @@ function koto_get_column_config()
         'group' => [
             'label' => 'グループ',
             'class' => 'col-group',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false, // 基本は隠しておく
             'header_class' => 'th-group',
@@ -86,6 +103,7 @@ function koto_get_column_config()
         'event' => [
             'label' => 'イベント',
             'class' => 'col-event',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false, // 基本は隠しておく
             'header_class' => 'th-event',
@@ -94,6 +112,7 @@ function koto_get_column_config()
         'sub_event' => [
             'label' => 'その他入手方法',
             'class' => 'col-sub-event',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-sub-event',
@@ -102,6 +121,7 @@ function koto_get_column_config()
         'guerilla_root' => [
             'label' => '強襲元',
             'class' => 'col-guerilla-root',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-guerilla-root',
@@ -110,6 +130,7 @@ function koto_get_column_config()
         'quest' => [
             'label' => '適正クエスト',
             'class' => 'col-quest',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-quest',
@@ -119,6 +140,7 @@ function koto_get_column_config()
             'label' => 'HP<span class="th-sub">99</span>',
             'txt_label' => 'HP(99)',
             'class' => 'col-hp99',
+            'category' => 'status',
             'sort'  => 'hp99',
             'meta'  => '99_hp',
             'type'  => 'NUMERIC',
@@ -130,6 +152,7 @@ function koto_get_column_config()
             'label' => 'ATK<span class="th-sub">99</span>',
             'txt_label' => 'ATK(99)',
             'class' => 'col-atk99',
+            'category' => 'status',
             'sort'  => 'atk99',
             'meta'  => '99_atk',
             'type'  => 'NUMERIC',
@@ -141,6 +164,7 @@ function koto_get_column_config()
             'label' => 'HP<span class="th-sub">120</span>',
             'txt_label' => 'HP(120)',
             'class' => 'col-hp120',
+            'category' => 'status',
             'sort'  => 'hp120',
             'meta'  => '120_hp',
             'type'  => 'NUMERIC',
@@ -152,6 +176,7 @@ function koto_get_column_config()
             'label' => 'ATK<span class="th-sub">120</span>',
             'txt_label' => 'ATK(120)',
             'class' => 'col-atk120',
+            'category' => 'status',
             'sort'  => 'atk120',
             'meta'  => '120_atk',
             'type'  => 'NUMERIC',
@@ -163,6 +188,7 @@ function koto_get_column_config()
             'label' => 'L HP', // 以前のコードに合わせて「最大」は外でつけるか、ここでつけるか。search-character.phpで調整済み
             'txt_label' => 'L HP',
             'class' => 'col-ls-hp',
+            'category' => 'leader_buff',
             'sort'  => 'ls_hp',
             'meta'  => 'max_ls_hp',
             'type'  => 'NUMERIC',
@@ -174,6 +200,7 @@ function koto_get_column_config()
             'label' => 'L ATK',
             'txt_label' => 'L ATK',
             'class' => 'col-ls-atk',
+            'category' => 'leader_buff',
             'sort'  => 'ls_atk',
             'meta'  => 'max_ls_atk',
             'type'  => 'NUMERIC',
@@ -185,6 +212,7 @@ function koto_get_column_config()
             'label' => 'Lサマリー',
             'txt_label' => 'リーダーサマリー',
             'class' => 'col-ls-summary',
+            'category' => 'leader_buff',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-ls-summary',
@@ -194,6 +222,7 @@ function koto_get_column_config()
             'label' => '盤バフ', // 短めに
             'txt_label' => '盤面バフ',
             'class' => 'col-buff-board',
+            'category' => 'leader_buff',
             'sort'  => 'buff_board',
             'meta'  => 'buff_count_board_lv5',
             'type'  => 'NUMERIC',
@@ -205,6 +234,7 @@ function koto_get_column_config()
             'label' => '手バフ', // 短めに
             'txt_label' => '手札バフ',
             'class' => 'col-buff-hand',
+            'category' => 'leader_buff',
             'sort'  => 'buff_hand',
             'meta'  => 'buff_count_hand_lv5',
             'type'  => 'NUMERIC',
@@ -215,6 +245,7 @@ function koto_get_column_config()
         'debuff' => [
             'label' => 'デバフ',
             'class' => 'col-debuff',
+            'category' => 'leader_buff',
             'sort'  => 'debuff',
             'meta'  => 'debuff_count_lv5',
             'type'  => 'NUMERIC',
@@ -225,6 +256,7 @@ function koto_get_column_config()
         'gimmick' => [
             'label' => 'ギミック',
             'class' => 'col-gimmick',
+            'category' => 'basic',
             'sort'  => null,
             'meta'  => 'gimmick',
             'type'  => 'TEXT',
@@ -235,6 +267,7 @@ function koto_get_column_config()
         'cv' => [
             'label' => 'CV',
             'class' => 'col-cv',
+            'category' => 'basic',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-cv',
@@ -243,6 +276,7 @@ function koto_get_column_config()
         'acq' => [
             'label' => '入手',
             'class' => 'col-acq',
+            'category' => 'acquisition',
             'sort'  => null,
             'show'  => false,
             'header_class' => 'th-acq',
@@ -251,6 +285,7 @@ function koto_get_column_config()
         'date' => [
             'label' => '実装日',
             'class' => 'col-date',
+            'category' => 'basic',
             'sort'  => 'date',
             'meta'  => 'impl_date',
             'type'  => 'DATE',
@@ -261,6 +296,7 @@ function koto_get_column_config()
         'power' => [
             'label' => '火力指数',
             'class' => 'col-power',
+            'category' => 'status',
             'sort'  => 'firepower_index',
             'meta'  => 'firepower_index',
             'type'  => 'NUMERIC',
@@ -271,6 +307,7 @@ function koto_get_column_config()
         'heal' => [
             'label' => '回復指数',
             'class' => 'col-heal',
+            'category' => 'status',
             'sort'  => 'healingpower_index',
             'meta'  => 'healingpower_index',
             'type'  => 'NUMERIC',
