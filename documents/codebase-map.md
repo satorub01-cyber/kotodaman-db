@@ -95,11 +95,12 @@ flowchart TD
 | ファイルパス | 責務・主要関数 | 備考 |
 | :--- | :--- | :--- |
 | `koto-json-reformer.php` | `_spec_json` から検索用JSON（`all_characters_search.json`）の行データ（`waza_t`, `sugo_t`, `trait1_en`/`jp`, `blessing_en`/`jp` 等）へ平坦化・正規化する関数群。 | 検索タグ正規化 `koto_normalize_trait_search_slug()` を含む |
-| `search-engine.js` | クライアントサイド検索エンジン。タグ合致判定、アクティブ条件判定、テーブル行HTML生成（`createCharacterRowHtml`）、動的列表示制御（`updateDynamicColumns`）。 | テーブルに列を追加する際はここを修正 |
+| `search-engine.js` | クライアントサイド検索エンジン。タグ合致判定、アクティブ条件判定、テーブル行HTML生成（`createCharacterRowHtml`）、動的列表示制御（`updateDynamicColumns`）、GA4検索・ソートイベント送信（`buildSearchAnalyticsPayload` / `sendGA4SearchEvent`）。 | テーブル列・検索フィルタ追加時はここを修正 |
 | `chara-list-functions.php` | 検索結果テーブルの列定義（`koto_get_column_config()`）や、表示項目トグルチェックボックスの生成。 | 新規列追加時はここへ設定追加 |
 | `searchform-content.php` | 検索モーダルのHTMLマークアップ（属性、種族、状態異常、階層型とくせいチェックボックス等）。 | チェックボックス追加時はここ |
-| `searchform.js` / `.css` | 検索モーダルのUI制御（階層チェックボックスのTri-State連動、タブ切り替え、開閉アニメーション）。 | |
+| `searchform.js` / `.css` | 検索モーダルのUI制御（階層チェックボックスのTri-State連動、タブ切り替え、開閉アニメーション、他ページ検索遷移時のGA4着地マーカー保存）。 | |
 | `test-search-engine.js` | `search-engine.js` の回帰・等価性・XSS・性能検証用 Node.js テストスクリプト。 | 検索改修時に実行 |
+| `test-search-analytics.js` | GA4検索分析イベント（全25種フィルタ・フラット構造・重複抑止・ソート・`nav_landing`）の単独実行可能 Node.js テスト。 | `all_characters_search.json` 不要で実行可能 |
 | `koto-search.php` | 検索関連の初期化・スクリプト登録・Ajaxエンドポイント。 | |
 | `koto-taxonomy-sync.php` | タクソノミーターム変更時に `_spec_json` 内の該当キーを連動更新するフック。 | |
 
@@ -295,6 +296,9 @@ php -l 対象ファイル.php
 # フロントエンド検索エンジン回帰・性能テスト
 node lib/character-search/test-search-engine.js
 
+# GA4 検索分析イベント単体・結合テスト（all_characters_search.json 不要）
+node lib/character-search/test-search-analytics.js
+
 # ACF自動入力テスト（※auto_input関連の更新があるときのみ実行）
 php lib/acf/test_auto_input.php "種別(とくせい等)" "ゲーム内文言"
 php lib/acf/test_auto_input.php
@@ -309,6 +313,7 @@ python documents/check-okf.py
 
 * [ドキュメント索引（OKF入口・更新方針）](index.md)
 * [データ構造・検索タグ仕様書（_spec_json・タイポ・祝福キー）](spec.md)
+* [キャラクター検索 GA4分析設計・探索レポート運用ガイド](search-analytics-guide.md)
 * [ローカル開発環境ガイド（DevContainer・Xdebug）](local-dev.md)
 * [祝福トークン作成・運用ガイドライン](blessing-token-guide.md)
 * [MCP 全体総覧](mcp/README.md) / [MCP ドキュメント索引](mcp/index.md)
