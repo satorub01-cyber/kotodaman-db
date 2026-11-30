@@ -11,7 +11,7 @@ status: stable
 本書は、コトダマンDBのキャラクター検索における **GA4計測イベント仕様**、**GA4管理画面の初期設定手順**、および **目的別の探索レポート作成・分析方法** をまとめた実務マニュアルです。
 
 主な実装箇所:
-* イベント生成・送信・重複抑止・ソート/列計測: [search-engine.js](../lib/character-search/search-engine.js)
+* イベント生成・送信・重複抑止・ソート/列計測: [search-analytics.js](../lib/character-search/engine/search-analytics.js) / [search-engine.js](../lib/character-search/search-engine.js)
 * モーダル操作区分・他ページ遷移マーカー・リセット連携: [searchform.js](../lib/character-search/searchform.js)
 * 表示列設定UI・開閉記憶・列計測トリガー: [search-character.php](../lib/character-search/search-character.php) / [chara-list-functions.php](../lib/character-search/chara-list-functions.php)
 * 自動検証テスト: [test-search-analytics.js](../lib/character-search/test-search-analytics.js)
@@ -430,7 +430,7 @@ node lib/character-search/test-search-analytics.js
 
 ### 新規検索フィルター・新規表示列を追加した時のメンテナンス
 * **新規検索フィルター追加時**:
-  1. [search-engine.js](../lib/character-search/search-engine.js) の `collectSearchState()` および `buildSearchAnalyticsPayload()` に新 `filter_key` を追加。
+  1. [search-filter.js](../lib/character-search/engine/search-filter.js) の `collectSearchState()` および [search-analytics.js](../lib/character-search/engine/search-analytics.js) の `buildSearchAnalyticsPayload()` に新 `filter_key` を追加。
   2. [test-search-analytics.js](../lib/character-search/test-search-analytics.js) の全項目網羅テストに新 `filter_key` を追加して検証。
   3. 本書第4章の「全25種 `filter_key` 一覧」に追記（件数も更新）。
 * **新規表示列追加時**:

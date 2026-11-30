@@ -95,7 +95,8 @@ flowchart TD
 | ファイルパス | 責務・主要関数 | 備考 |
 | :--- | :--- | :--- |
 | `koto-json-reformer.php` | `_spec_json` から検索用JSON（`all_characters_search.json`）の行データ（`waza_t`, `sugo_t`, `trait1_en`/`jp`, `blessing_en`/`jp` 等）へ平坦化・正規化する関数群。 | 検索タグ正規化 `koto_normalize_trait_search_slug()` を含む |
-| `search-engine.js` | クライアントサイド検索エンジン。タグ合致判定、アクティブ条件判定、テーブル行HTML生成（`createCharacterRowHtml`）、動的列表示制御（`updateDynamicColumns`）、GA4検索・ソートイベント送信（`buildSearchAnalyticsPayload` / `sendGA4SearchEvent`）。 | テーブル列・検索フィルタ追加時はここを修正 |
+| `search-engine.js` | クライアントサイド検索エンジンのエントリ・オーケストレーター（イベント登録、検索実行制御、`window.KotoSearchCore` 公開）。実ロジックは `engine/` 配下の各モジュールへ分割。 | 読み込み順の正本は `engine/modules.json` |
+| `engine/*.js` | 検索エンジン分割モジュール群（`search-state.js`, `search-utils.js`, `leader-matcher.js`, `search-filter.js`, `search-sorter.js`, `search-renderer.js`, `url-sync.js`, `search-analytics.js`）。 | `modules.json` で順列管理 |
 | `chara-list-functions.php` | 検索結果テーブルの列定義（`koto_get_column_config()`）や、表示項目トグルチェックボックスの生成。 | 新規列追加時はここへ設定追加 |
 | `searchform-content.php` | 検索モーダルのHTMLマークアップ（属性、種族、状態異常、階層型とくせいチェックボックス等）。 | チェックボックス追加時はここ |
 | `searchform.js` / `.css` | 検索モーダルのUI制御（階層チェックボックスのTri-State連動、タブ切り替え、開閉アニメーション、他ページ検索遷移時のGA4着地マーカー保存）。 | |
@@ -185,10 +186,10 @@ flowchart LR
    - `koto_format_character_search_row($spec)` で `$spec` から取り出し、行配列へ追加。
 4. **検索テーブル列定義（`lib/character-search/chara-list-functions.php`）**:
    - `koto_get_column_config()` に列定義を追加（`label`, `class`, `related_filters => ['tx_xxx', 'tx_xxx[]']`, `show => false`）。
-5. **検索エンジン＆フィルター（`lib/character-search/search-engine.js`）**:
-   - `filter` 判定処理で対象プロパティを評価。
-   - `createCharacterRowHtml` の `<td>` に出力（列順序を config と厳密一致）。
-   - `updateDynamicColumns()` による自動列表示連動を確認。
+5. **検索エンジン＆フィルター（`lib/character-search/engine/`）**:
+   - `search-filter.js`（`prepareSearchIndex` / `collectSearchState` / `filterCharacterList`）で対象プロパティを評価。
+   - `search-renderer.js` の `createCharacterRowHtml` の `<td>` に出力（列順序を config と厳密一致）、`updateDynamicColumns()` の自動列表示連動を確認。
+   - `url-sync.js` / `search-analytics.js` に必要に応じてパラメータ・計測項目を追加。
 6. **タクソノミー同期（`lib/character-search/koto-taxonomy-sync.php`）**:
    - タクソノミーの場合、スラッグ変更時に `_spec_json` も同期更新されるよう配列に追加。
 
@@ -216,10 +217,10 @@ flowchart LR
 1. **検索テーブル列定義（`lib/character-search/chara-list-functions.php`）**:
    - `koto_get_column_config()` に列定義を追加（`label`, `class`, `related_filters => ['tx_xxx', ...]`, `show => false` 等）。
    - 必要に応じて表示項目切り替え用チェックボックスの初期状態を設定。
-2. **検索エンジン＆テーブル描画（`lib/character-search/search-engine.js`）**:
-   - `createCharacterRowHtml` の `<td>` に出力（列の出力順序を `koto_get_column_config()` の定義順と厳密一致させる）。
-   - ソート対象にする場合は `sortData()` の比較ロジックに対象キーを追加。
-   - `updateDynamicColumns()` による自動列表示連動を確認。
+2. **検索エンジン＆テーブル描画（`lib/character-search/engine/`）**:
+   - `search-renderer.js` の `createCharacterRowHtml` の `<td>` に出力（列の出力順序を `koto_get_column_config()` の定義順と厳密一致させる）。
+   - ソート対象にする場合は `search-sorter.js` の `getSortValue()` / `sortCharacters()` に比較ロジックを追加。
+   - `search-renderer.js` の `updateDynamicColumns()` による自動列表示連動を確認。
 3. **スタイルシート（`style-character-search.css`）**:
    - 追加した列の幅（`width` / `min-width`）、文字揃え（`text-align`）、レスポンシブ時の折り返しをスタイル定義。
 

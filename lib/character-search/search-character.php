@@ -173,13 +173,37 @@ get_header();
 </div>
 <?php get_footer(); ?>
 <?php
-$js_path = get_stylesheet_directory() . '/lib/character-search/search-engine.js';
+$search_dir_path = get_stylesheet_directory() . '/lib/character-search';
+$search_dir_uri = get_stylesheet_directory_uri() . '/lib/character-search';
+$modules_manifest_path = $search_dir_path . '/engine/modules.json';
+$default_engine_modules = [
+    'engine/search-state.js',
+    'engine/search-utils.js',
+    'engine/leader-matcher.js',
+    'engine/search-filter.js',
+    'engine/search-sorter.js',
+    'engine/search-renderer.js',
+    'engine/url-sync.js',
+    'engine/search-analytics.js',
+    'search-engine.js',
+];
+$engine_modules = null;
+if (file_exists($modules_manifest_path)) {
+    $decoded_modules = json_decode((string) @file_get_contents($modules_manifest_path), true);
+    if (is_array($decoded_modules) && !empty($decoded_modules)) {
+        $engine_modules = $decoded_modules;
+    }
+}
+if (!$engine_modules) {
+    $engine_modules = $default_engine_modules;
+}
+$js_path = $search_dir_path . '/search-engine.js';
 $version = file_exists($js_path) ? (@filemtime($js_path) ?: '1.0') : '1.0';
-$json_path = get_stylesheet_directory() . '/lib/character-search/all_characters_search.json';
+$json_path = $search_dir_path . '/all_characters_search.json';
 $json_ver = file_exists($json_path) ? (@filemtime($json_path) ?: $version) : $version;
 $base_json_url = function_exists('koto_json_generation_output_file_url')
     ? koto_json_generation_output_file_url('all_characters_search.json')
-    : get_stylesheet_directory_uri() . '/lib/character-search/all_characters_search.json';
+    : $search_dir_uri . '/all_characters_search.json';
 $search_json_url = add_query_arg('v', $json_ver, $base_json_url);
 $grp_map = koto_get_group_map();
 $event_map = koto_get_event_map();
@@ -199,7 +223,14 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     var KOTO_SUITABLE_QUEST_MAP = window.KOTO_SUITABLE_QUEST_MAP;
     var KOTO_RARITY_MAP = window.KOTO_RARITY_MAP;
 </script>
-<script src="<?php echo esc_url(get_stylesheet_directory_uri() . '/lib/character-search/search-engine.js?v=' . $version); ?>"></script>
+<?php foreach ($engine_modules as $module_rel_path): ?>
+    <?php
+    $module_rel_path = ltrim((string) $module_rel_path, '/');
+    $module_file_path = $search_dir_path . '/' . $module_rel_path;
+    $module_ver = file_exists($module_file_path) ? (@filemtime($module_file_path) ?: $version) : $version;
+    ?>
+    <script src="<?php echo esc_url($search_dir_uri . '/' . $module_rel_path . '?v=' . $module_ver); ?>"></script>
+<?php endforeach; ?>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const table = document.querySelector('.koto-chara-table');

@@ -1,0 +1,11 @@
+[
+  "engine/search-state.js",
+  "engine/search-utils.js",
+  "engine/leader-matcher.js",
+  "engine/search-filter.js",
+  "engine/search-sorter.js",
+  "engine/search-renderer.js",
+  "engine/url-sync.js",
+  "engine/search-analytics.js",
+  "search-engine.js"
+]
