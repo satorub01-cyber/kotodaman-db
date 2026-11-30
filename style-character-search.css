@@ -364,14 +364,13 @@
     color: #444;
 }
 
-/* 表示列の設定ボックス（カテゴリ別ピル型UI） */
+/* 表示列の設定ボックス（カテゴリ別カードUI） */
 .column-config-box {
     margin-bottom: 14px;
-    border: 1px solid #dfd2c3;
-    border-radius: 10px;
-    background: #fffdf9;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fafafa;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .config-summary {
@@ -384,7 +383,7 @@
     justify-content: space-between;
     gap: 10px;
     background: #f7ede3;
-    color: #2b2b2b;
+    color: #333;
     user-select: none;
 }
 
@@ -404,20 +403,20 @@
 }
 
 .config-count-badge {
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    color: #135e96;
-    background: #e8f2fa;
-    border: 1px solid #bfd7ec;
-    border-radius: 999px;
-    padding: 2px 9px;
-    line-height: 1.3;
+    color: #444;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    padding: 1px 7px;
+    line-height: 1.4;
 }
 
 .config-summary-toggle {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #135e96;
+    color: #555;
     white-space: nowrap;
 }
 
@@ -430,8 +429,8 @@
 }
 
 .config-content {
-    padding: 10px 14px 12px;
-    border-top: 1px solid #eadfd2;
+    padding: 10px 12px 12px;
+    border-top: 1px solid #ddd;
 }
 
 .config-toolbar {
@@ -442,82 +441,154 @@
     gap: 8px;
     margin-bottom: 10px;
     padding-bottom: 8px;
-    border-bottom: 1px dashed #e6dacb;
+    border-bottom: 1px dashed #ddd;
 }
 
 .config-help-text {
     font-size: 0.78rem;
-    color: #665c52;
+    color: #555;
 }
 
 .config-reset-btn {
-    padding: 4px 11px;
+    padding: 4px 10px;
     font-size: 0.78rem;
     font-weight: 600;
-    color: #135e96;
+    color: #333;
     background: #fff;
-    border: 1px solid #135e96;
-    border-radius: 6px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .config-reset-btn:hover {
-    background: #edf5fc;
+    background: #f0f0f0;
+    border-color: #999;
 }
 
 .config-categories {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 
 .config-category-group {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    flex-direction: column;
+    border: 1px solid #ddd;
+    border-left: 3px solid #999;
+    border-radius: 4px;
+    padding: 8px 10px;
+    background: #fff;
 }
 
 .config-category-title {
-    flex: 0 0 132px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: #5c4f42;
-    padding-top: 5px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #555;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     line-height: 1.3;
 }
 
+.config-category-title::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 12px;
+    border-radius: 2px;
+    background: #999;
+    flex-shrink: 0;
+}
+
+/* カテゴリ別色分け（style-character-detail.css スキルバッジ配色準拠） */
+/* 基本情報：とくせいバッジ（#51a1ac） */
+.config-category-group[data-category="basic"] {
+    border-left-color: #51a1ac;
+}
+
+.config-category-group[data-category="basic"] .config-category-title {
+    color: #3d7d86;
+}
+
+.config-category-group[data-category="basic"] .config-category-title::before {
+    background: #51a1ac;
+}
+
+/* ステータス・火力：すごわざバッジ（#c9a64e） */
+.config-category-group[data-category="status"] {
+    border-left-color: #c9a64e;
+}
+
+.config-category-group[data-category="status"] .config-category-title {
+    color: #947629;
+}
+
+.config-category-group[data-category="status"] .config-category-title::before {
+    background: #c9a64e;
+}
+
+/* リーダー・バフ：リーダーバッジ（#b55d54） */
+.config-category-group[data-category="leader_buff"] {
+    border-left-color: #b55d54;
+}
+
+.config-category-group[data-category="leader_buff"] .config-category-title {
+    color: #9e483f;
+}
+
+.config-category-group[data-category="leader_buff"] .config-category-title::before {
+    background: #b55d54;
+}
+
+/* 所属・入手・クエスト：EX祝福バッジ（#38ab00） */
+.config-category-group[data-category="acquisition"] {
+    border-left-color: #38ab00;
+}
+
+.config-category-group[data-category="acquisition"] .config-category-title {
+    color: #2b8200;
+}
+
+.config-category-group[data-category="acquisition"] .config-category-title::before {
+    background: #38ab00;
+}
+
 .config-chip-list {
-    flex: 1;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
 }
 
 .col-toggle-chip {
     position: relative;
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
-    font-size: 0.8rem;
+    padding: 4px 9px;
+    font-size: 0.78rem;
     line-height: 1.3;
-    color: #2b2b2b;
-    background: #fff;
-    border: 1.5px solid #b8c2cc;
-    border-radius: 999px;
+    color: #444;
+    background: #fafafa;
+    border: 1px solid #d5d5d5;
+    border-radius: 3px;
     cursor: pointer;
     user-select: none;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .col-toggle-chip:hover {
-    border-color: #0f4c81;
-    background: #f0f6fc;
+    border-color: #888;
+    background: #efefef;
+    color: #222;
 }
 
 .col-toggle-chip:focus-within {
-    outline: 2px solid #0f4c81;
-    outline-offset: 2px;
+    outline: 2px solid #444;
+    outline-offset: 1px;
 }
 
 .col-toggle-chip .col-toggle {
@@ -536,27 +607,22 @@
 }
 
 .col-toggle-chip.is-checked {
-    background: #0f4c81;
-    border-color: #0f4c81;
+    background: #2f3337;
+    border-color: #2f3337;
     color: #fff;
     font-weight: 600;
 }
 
 .col-toggle-chip.is-checked:hover {
-    background: #09355c;
-    border-color: #09355c;
-}
-
-.col-toggle-chip.is-checked .col-toggle-chip-label::before {
-    content: '✓';
-    font-size: 0.82em;
-    font-weight: 700;
+    background: #43484d;
+    border-color: #43484d;
+    color: #fff;
 }
 
 .col-toggle-chip.is-auto-visible {
-    background: #e8f3fc;
-    border: 2px dashed #0f4c81;
-    color: #09355c;
+    background: #ededed;
+    border: 1px dashed #555;
+    color: #222;
     font-weight: 700;
 }
 
@@ -564,8 +630,8 @@
     content: '自動';
     display: inline-block;
     padding: 0 4px;
-    border-radius: 3px;
-    background: #0f4c81;
+    border-radius: 2px;
+    background: #555;
     color: #fff;
     font-size: 0.68em;
     font-weight: 700;
@@ -979,19 +1045,18 @@
 
 /* =========================================================
  * 検索一致ハイライト（文字・ギミック：カラーバリアフリー＆高視認性）
- * ※ 全8属性の文字色（光/天/虹を含む）を損なわず、輝度差・太枠・反転・記号で識別可能にする
+ * ※ 全8属性の文字色（光/天/虹を含む）を損なわず、輝度差・枠線・反転・記号で識別可能にする
  * ========================================================= */
 .td-moji .char-link-item {
-    border: 2px solid transparent;
-    border-radius: 6px;
-    padding: 0 3px 1px;
-    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    border: 1.5px solid transparent;
+    border-radius: 4px;
+    padding: 0 3px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .td-moji .char-link-item.is-search-match {
-    background: #eef6ff;
-    border-color: #0f4c81;
-    box-shadow: inset 0 -2.5px 0 #0f4c81, 0 1px 2px rgba(15, 76, 129, 0.22);
+    background: #e8f2fa;
+    border-color: #2271b1;
 }
 
 .td-gimmick .gimmick-list a {
@@ -1002,20 +1067,19 @@
     display: inline-block;
     padding: 1px 6px;
     border-radius: 4px;
-    background: #f4f4f5;
-    border: 1px solid #cbd5e1;
-    color: #334155;
+    background: #f0f0f0;
+    border: 1px solid #ddd;
+    color: #333;
     font-size: 0.85em;
     line-height: 1.4;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .td-gimmick .badge-gimmick.is-search-match {
-    background: #0f4c81;
-    border: 1.5px solid #09355c;
-    color: #ffffff;
+    background: #2271b1;
+    border: 1px solid #2271b1;
+    color: #fff;
     font-weight: 700;
-    box-shadow: 0 1px 2px rgba(9, 53, 92, 0.28);
 }
 
 .td-gimmick .badge-gimmick.is-search-match::before {
@@ -1058,22 +1122,21 @@
     }
 
     .config-categories {
+        grid-template-columns: 1fr;
         gap: 6px;
     }
 
     .config-category-group {
-        flex-direction: column;
-        gap: 4px;
+        padding: 7px 9px;
     }
 
     .config-category-title {
-        flex: none;
-        padding-top: 0;
-        font-size: 0.74rem;
+        font-size: 12px;
+        margin-bottom: 6px;
     }
 
     .config-chip-list {
-        gap: 5px;
+        gap: 4px;
     }
 
     .col-toggle-chip {
