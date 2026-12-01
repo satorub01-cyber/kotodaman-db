@@ -672,22 +672,34 @@ function koto_resolve_blessing_token_key($token)
 
     // ギミック特有の表記揺れ解決
     $gimmick_aliases = [
-        'スーパーチェンジ'       => 'gimmick_super_change',
-        'スーパーコピー'         => 'gimmick_super_copy',
-        'スーパートゲ'           => 'gimmick_super_needle',
-        'スーパーバルーン'       => 'gimmick_super_balloon',
-        'スーパービリビリ'       => 'gimmick_super_shock',
-        'スーパー地雷'           => 'gimmick_super_landmine',
-        'スーパー弱体'           => 'gimmick_super_weakening',
-        'スーパーウォール'       => 'gimmick_super_wall',
-        'スーパーシールド'       => 'gimmick_super_shield',
-        'スーパーヒール'         => 'gimmick_super_healing',
-        'スーパースマッシュ'     => 'gimmick_super_smash',
-        'スーパーフリーズ'       => 'gimmick_super_freezing',
-        'ウォール・スーパー化'   => 'gimmick_super_wall',
-        'シールド・スーパー化'   => 'gimmick_super_shield',
-        'ウォールブレイカー'     => 'gimmick_wall',
-        'シールドブレイカー'     => 'gimmick_shield',
+        'スーパーチェンジ'           => 'gimmick_super_change',
+        'スーパーチェンジガード'     => 'gimmick_super_change',
+        'スーパーコピー'             => 'gimmick_super_copy',
+        'スーパーコピーガード'       => 'gimmick_super_copy',
+        'スーパートゲ'               => 'gimmick_super_needle',
+        'スーパートゲガード'         => 'gimmick_super_needle',
+        'スーパーバルーン'           => 'gimmick_super_balloon',
+        'スーパーバルーンガード'     => 'gimmick_super_balloon',
+        'スーパービリビリ'           => 'gimmick_super_shock',
+        'スーパービリビリガード'     => 'gimmick_super_shock',
+        'スーパー地雷'               => 'gimmick_super_landmine',
+        'スーパー地雷ガード'         => 'gimmick_super_landmine',
+        'スーパー弱体'               => 'gimmick_super_weakening',
+        'スーパー弱体ガード'         => 'gimmick_super_weakening',
+        'スーパーウォール'           => 'gimmick_super_wall',
+        'スーパーウォールブレイカー' => 'gimmick_super_wall',
+        'スーパーシールド'           => 'gimmick_super_shield',
+        'スーパーシールドブレイカー' => 'gimmick_super_shield',
+        'スーパーヒール'             => 'gimmick_super_healing',
+        'スーパーヒールブレイカー'   => 'gimmick_super_healing',
+        'スーパースマッシュ'         => 'gimmick_super_smash',
+        'スーパースマッシュブレイカー' => 'gimmick_super_smash',
+        'スーパーフリーズ'           => 'gimmick_super_freezing',
+        'スーパーフリーズブレイカー' => 'gimmick_super_freezing',
+        'ウォール・スーパー化'       => 'gimmick_super_wall',
+        'シールド・スーパー化'       => 'gimmick_super_shield',
+        'ウォールブレイカー'         => 'gimmick_wall',
+        'シールドブレイカー'         => 'gimmick_shield',
     ];
 
     if (isset($gimmick_aliases[$clean_label])) {
@@ -709,6 +721,44 @@ function koto_resolve_blessing_token_key($token)
     }
 
     return null;
+}
+
+/**
+ * 単発祝福ポイント値（非レベル制 single 用）を正の整数文字列へ正規化・検証する。
+ *
+ * - null / 空文字: ''（未指定）を返す
+ * - 正の整数 / 正の数値文字列（全角数字・末尾 pt / ポイント付き可）: 半角数字文字列（例: '150'）を返す
+ * - 0以下 / 非数値 / bool / 配列等: false（不正値）を返す
+ *
+ * @param mixed $raw_point 入力されたポイント値。
+ * @return string|false 正規化済みポイント文字列、未指定時は ''、不正値時は false。
+ */
+function koto_normalize_blessing_point_value($raw_point)
+{
+    if ($raw_point === null) {
+        return '';
+    }
+    if (is_bool($raw_point) || !is_scalar($raw_point)) {
+        return false;
+    }
+
+    $str = trim((string) $raw_point);
+    if ($str === '') {
+        return '';
+    }
+
+    if (function_exists('mb_convert_kana')) {
+        $str = mb_convert_kana($str, 'as', 'UTF-8');
+    }
+    $str = trim($str);
+    $str = (string) preg_replace('/\s*(?:pt|ポイント)$/iu', '', $str);
+    $str = trim($str);
+
+    if (preg_match('/^[1-9]\d*$/', $str)) {
+        return $str;
+    }
+
+    return false;
 }
 
 /**
@@ -1031,15 +1081,18 @@ function koto_build_blessing_token_row($base_token, $target_id = null, $is_star5
         $row['gimmick'] = $gimmick_id ? [$gimmick_id] : [];
     }
 
-    // 明示的なポイント指定がある場合は上書き
-    if (!empty($context['need_point'])) {
-        $row['need_point'] = (string) $context['need_point'];
-    } elseif (!empty($context['point'])) {
-        $row['need_point'] = (string) $context['point'];
-    }
-
-    // pt_pattern : single の場合、need_point が不明・未指定なら 20 をセット
+    // pt_pattern : single の場合、明示的なポイント指定があれば上書きし、未指定なら 20 をセット
+    // （レベル制 default / csv 等のトークンは誤上書きを防止するため変更しない）
     if (($row['pt_pattern'] ?? '') === 'single') {
+        $override_pt = null;
+        if (array_key_exists('need_point', $context) && $context['need_point'] !== null && $context['need_point'] !== '') {
+            $override_pt = koto_normalize_blessing_point_value($context['need_point']);
+        } elseif (array_key_exists('point', $context) && $context['point'] !== null && $context['point'] !== '') {
+            $override_pt = koto_normalize_blessing_point_value($context['point']);
+        }
+        if (is_string($override_pt) && $override_pt !== '') {
+            $row['need_point'] = $override_pt;
+        }
         if (!isset($row['need_point']) || trim((string) $row['need_point']) === '') {
             $row['need_point'] = '20';
         }
@@ -1420,11 +1473,20 @@ function koto_normalize_blessing_input($input)
                                 } else {
                                     $norm_target = trim((string) $raw_target);
                                 }
-                                $normalized['items'][] = [
+                                $item_entry = [
                                     'type'   => 'token',
                                     'token'  => $t_name,
                                     'target' => $norm_target,
                                 ];
+                                if (array_key_exists('point', $it) || array_key_exists('pt', $it) || array_key_exists('need_point', $it)) {
+                                    $raw_pt = array_key_exists('point', $it)
+                                        ? $it['point']
+                                        : (array_key_exists('pt', $it) ? $it['pt'] : $it['need_point']);
+                                    if ($raw_pt !== null && !(is_string($raw_pt) && trim($raw_pt) === '')) {
+                                        $item_entry['point'] = $raw_pt;
+                                    }
+                                }
+                                $normalized['items'][] = $item_entry;
                             }
                         } elseif ($itype === 'free') {
                             $f_pt = trim((string) ($it['point'] ?? ($it['pt'] ?? ($it['need_point'] ?? ''))));
@@ -1577,7 +1639,9 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
         foreach ($normalized['items'] as $it) {
             if (($it['type'] ?? '') === 'token') {
                 $base_token = $it['token'] ?? '';
-                $def = $reg[$base_token] ?? null;
+                $resolved_token = koto_resolve_blessing_token_key($base_token);
+                $token_key = $resolved_token ?: $base_token;
+                $def = $reg[$token_key] ?? null;
                 $target_id = null;
                 if ($def) {
                     $ttype = $def['target_type'] ?? 'self';
@@ -1585,12 +1649,12 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                     if ($ttype === 'attr') {
                         $target_id = koto_resolve_blessing_term_id($raw_target, 'attribute');
                         if (!$target_id && $raw_target !== '') {
-                            $meta['warnings'][] = sprintf('トークン「%s」の対象属性「%s」を解決できませんでした。', $def['label'] ?? $base_token, $raw_target);
+                            $meta['warnings'][] = sprintf('トークン「%s」の対象属性「%s」を解決できませんでした。', $def['label'] ?? $token_key, $raw_target);
                         }
                     } elseif ($ttype === 'species') {
                         $target_id = koto_resolve_blessing_term_id($raw_target, 'species');
                         if (!$target_id && $raw_target !== '') {
-                            $meta['warnings'][] = sprintf('トークン「%s」の対象種族「%s」を解決できませんでした。', $def['label'] ?? $base_token, $raw_target);
+                            $meta['warnings'][] = sprintf('トークン「%s」の対象種族「%s」を解決できませんでした。', $def['label'] ?? $token_key, $raw_target);
                         }
                     } elseif ($ttype === 'affiliation' || $ttype === 'group') {
                         if (is_array($raw_target)) {
@@ -1604,12 +1668,27 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                     'post_id'      => $post_id,
                     'affiliations' => !empty($normalized['affiliations']) ? $normalized['affiliations'] : ($context['affiliations'] ?? ($context['affiliation'] ?? [])),
                 ]);
-                $row = koto_build_blessing_token_row($base_token, $target_id, $is_star5, $token_context);
+                unset($token_context['point'], $token_context['need_point']);
+                if (array_key_exists('point', $it)) {
+                    $norm_pt = koto_normalize_blessing_point_value($it['point']);
+                    if ($norm_pt === false) {
+                        $err_msg = sprintf('%s のトークン「%s」の point が不正です（正の整数で指定してください）。', $input_key, $base_token);
+                        $meta['warnings'][] = $err_msg;
+                        if (function_exists('koto_record_auto_input_message')) {
+                            koto_record_auto_input_message('errors', $input_key, [['reason' => 'invalid_value', 'message' => $err_msg]]);
+                        }
+                        continue;
+                    }
+                    if ($norm_pt !== '') {
+                        $token_context['point'] = $norm_pt;
+                    }
+                }
+                $row = koto_build_blessing_token_row($token_key, $target_id, $is_star5, $token_context);
                 if ($row) {
                     if ($def && (($def['target_type'] ?? '') === 'affiliation' || ($def['target_type'] ?? '') === 'group')) {
                         if (empty($row['target_field_group']['target_group'])) {
                             if (!empty($target_id)) {
-                                $meta['warnings'][] = sprintf('トークン「%s」の対象グループを解決できませんでした。', $def['label'] ?? $base_token);
+                                $meta['warnings'][] = sprintf('トークン「%s」の対象グループを解決できませんでした。', $def['label'] ?? $token_key);
                             } else {
                                 $meta['warnings'][] = 'グループドローバフの対象グループ（所属）が未設定です。';
                             }
@@ -1629,10 +1708,20 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                 // ギミック単体文言（例:「チェンジガード」「チェンジガード・スーパー化」「ウォールブレイカー」など）の直接解決
                 $gimmick_tok = koto_resolve_blessing_token_key($raw_text);
                 if ($gimmick_tok && strpos($gimmick_tok, 'gimmick_') === 0) {
+                    $norm_g_pt = koto_normalize_blessing_point_value($point);
+                    if ($norm_g_pt === false) {
+                        $err_msg = sprintf('%s の「%s」の point が不正です（正の整数で指定してください）。', $input_key, $raw_text);
+                        $meta['warnings'][] = $err_msg;
+                        if (function_exists('koto_record_auto_input_message')) {
+                            koto_record_auto_input_message('errors', $input_key, [['reason' => 'invalid_value', 'message' => $err_msg]]);
+                        }
+                        continue;
+                    }
                     $row_ctx = array_merge($context, [
                         'post_id' => $post_id,
-                        'point'   => $point !== '' ? $point : '20',
+                        'point'   => $norm_g_pt !== '' ? $norm_g_pt : '20',
                     ]);
+                    unset($row_ctx['need_point']);
                     $g_row = koto_build_blessing_token_row($gimmick_tok, null, $is_star5, $row_ctx);
                     if ($g_row) {
                         $ordered_rows[] = $g_row;
@@ -1745,10 +1834,20 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
         // ギミック単体文言（例:「チェンジガード」「チェンジガード・スーパー化」「ウォールブレイカー」など）の直接解決
         $gimmick_tok = koto_resolve_blessing_token_key($raw_text);
         if ($gimmick_tok && strpos($gimmick_tok, 'gimmick_') === 0) {
+            $norm_g_pt = koto_normalize_blessing_point_value($point);
+            if ($norm_g_pt === false) {
+                $err_msg = sprintf('%s の「%s」の point が不正です（正の整数で指定してください）。', $input_key, $raw_text);
+                $meta['warnings'][] = $err_msg;
+                if (function_exists('koto_record_auto_input_message')) {
+                    koto_record_auto_input_message('errors', $input_key, [['reason' => 'invalid_value', 'message' => $err_msg]]);
+                }
+                continue;
+            }
             $row_ctx = array_merge($context, [
                 'post_id' => $post_id,
-                'point'   => $point !== '' ? $point : '20',
+                'point'   => $norm_g_pt !== '' ? $norm_g_pt : '20',
             ]);
+            unset($row_ctx['need_point']);
             $is_star5 = koto_is_blessing_star5_rarity($rarity, $post_id);
             $g_row = koto_build_blessing_token_row($gimmick_tok, null, $is_star5, $row_ctx);
             if ($g_row) {

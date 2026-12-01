@@ -76,7 +76,24 @@ function koto_ajax_update_post_from_auto_input()
     $csv_data = koto_load_csv_dictionary($csv_path);
     $grouped_csv = koto_group_csv_by_type($csv_data);
 
+    $GLOBALS['koto_last_blessing_parse_meta'] = [];
+    $GLOBALS['koto_last_auto_input_errors'] = [];
     $acf_data = koto_build_acf_data_from_inputs($texts, $grouped_csv, $context);
+
+    if (!empty($GLOBALS['koto_last_auto_input_errors'])) {
+        $err_msgs = [];
+        foreach ($GLOBALS['koto_last_auto_input_errors'] as $elist) {
+            foreach ((array) $elist as $eitem) {
+                $err_msgs[] = is_array($eitem) ? (string) ($eitem['message'] ?? '') : (string) $eitem;
+            }
+        }
+        $err_msgs = array_values(array_filter($err_msgs, 'strlen'));
+        if (!empty($err_msgs)) {
+            wp_send_json_error([
+                'message' => "入力エラー:\n・" . implode("\n・", $err_msgs),
+            ], 400);
+        }
+    }
 
     if (empty($acf_data)) {
         wp_send_json_error([
@@ -130,7 +147,24 @@ function koto_ajax_create_post_from_auto_input()
     $csv_data = koto_load_csv_dictionary($csv_path);
     $grouped_csv = koto_group_csv_by_type($csv_data);
 
+    $GLOBALS['koto_last_blessing_parse_meta'] = [];
+    $GLOBALS['koto_last_auto_input_errors'] = [];
     $acf_data = koto_build_acf_data_from_inputs($texts, $grouped_csv, $context);
+
+    if (!empty($GLOBALS['koto_last_auto_input_errors'])) {
+        $err_msgs = [];
+        foreach ($GLOBALS['koto_last_auto_input_errors'] as $elist) {
+            foreach ((array) $elist as $eitem) {
+                $err_msgs[] = is_array($eitem) ? (string) ($eitem['message'] ?? '') : (string) $eitem;
+            }
+        }
+        $err_msgs = array_values(array_filter($err_msgs, 'strlen'));
+        if (!empty($err_msgs)) {
+            wp_send_json_error([
+                'message' => "入力エラー:\n・" . implode("\n・", $err_msgs),
+            ], 400);
+        }
+    }
 
     $post_id = koto_create_character_post_from_acf($character_name, $acf_data);
 

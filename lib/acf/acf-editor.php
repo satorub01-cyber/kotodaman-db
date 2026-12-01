@@ -137,13 +137,17 @@ function koto_get_blessing_tokens_with_icons()
                 }
             }
         }
+        $pt_pattern = $t_def['pt_pattern'] ?? 'default';
+        $default_point = ($pt_pattern === 'single') ? (string) ($t_def['need_point'] ?? '20') : '';
         $blessing_tokens[$t_key] = [
-            'key'         => $t_key,
-            'label'       => $t_def['label'] ?? $t_key,
-            'target_type' => $t_def['target_type'] ?? 'self',
-            'is_gimmick'  => $is_gimmick,
-            'is_super'    => $is_super,
-            'icon_url'    => $icon_url,
+            'key'           => $t_key,
+            'label'         => $t_def['label'] ?? $t_key,
+            'target_type'   => $t_def['target_type'] ?? 'self',
+            'pt_pattern'    => $pt_pattern,
+            'default_point' => $default_point,
+            'is_gimmick'    => $is_gimmick,
+            'is_super'      => $is_super,
+            'icon_url'      => $icon_url,
         ];
     }
     return $blessing_tokens;

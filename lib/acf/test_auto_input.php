@@ -341,7 +341,7 @@ if ($is_safe_star5 && $is_safe_star6 && $is_safe_arr && $is_safe_null) {
     $failed_cases[] = '[祝福レアリティ安全性] WP_Termオブジェクト等の型安全性判定に失敗しました';
 }
 
-// 祝福ギミックトークン & スーパー化 & ptフォールバックテスト
+// 祝福ギミックトークン & スーパー化 & 任意pt指定 & ptフォールバックテスト
 $gimmick_test_input = [
     'items' => [
         ['type' => 'token', 'token' => 'gimmick_change'],
@@ -349,12 +349,20 @@ $gimmick_test_input = [
         ['type' => 'free',  'point' => '',   'text' => 'チェンジガード・スーパー化'],
         ['type' => 'free',  'point' => '',   'text' => 'ウォールブレイカー'],
         ['type' => 'free',  'point' => '30', 'text' => 'シールドブレイカー・スーパー化'],
+        ['type' => 'token', 'token' => 'gimmick_change', 'point' => 150],
+        ['type' => 'token', 'token' => 'gimmick_super_change', 'point' => '200'],
+        ['type' => 'token', 'token' => 'gimmick_wall', 'point' => '70pt'],
+        ['type' => 'token', 'token' => 'スーパーチェンジガード', 'point' => 60],
+        ['type' => 'free',  'point' => 150, 'text' => 'スーパーチェンジガード'],
+        ['type' => 'token', 'token' => 'hp_up', 'point' => 150],
+        ['type' => 'token', 'token' => 'atk_up', 'point' => 150],
     ]
 ];
 $total_count++;
+$GLOBALS['koto_last_auto_input_errors'] = [];
 $gimmick_rows = koto_parse_blessing($gimmick_test_input, $grouped_csv, 'auto_input_blessing');
 $g_pass = (
-    count($gimmick_rows) === 5
+    count($gimmick_rows) === 12
     && ($gimmick_rows[0]['trait_type'] ?? '') === 'gimmick'
     && ($gimmick_rows[0]['gimmick'] ?? []) === [71]
     && ($gimmick_rows[0]['need_point'] ?? '') === '20'
@@ -370,6 +378,23 @@ $g_pass = (
     && ($gimmick_rows[4]['trait_type'] ?? '') === 'gimmick'
     && ($gimmick_rows[4]['gimmick'] ?? []) === [214]
     && ($gimmick_rows[4]['need_point'] ?? '') === '30' // 明示的30pt優先
+    && ($gimmick_rows[5]['trait_type'] ?? '') === 'gimmick'
+    && ($gimmick_rows[5]['gimmick'] ?? []) === [71]
+    && ($gimmick_rows[5]['need_point'] ?? '') === '150' // tokenでint 150pt指定
+    && ($gimmick_rows[6]['trait_type'] ?? '') === 'gimmick'
+    && ($gimmick_rows[6]['gimmick'] ?? []) === [88]
+    && ($gimmick_rows[6]['need_point'] ?? '') === '200' // tokenで文字列200pt指定
+    && ($gimmick_rows[7]['trait_type'] ?? '') === 'gimmick'
+    && ($gimmick_rows[7]['gimmick'] ?? []) === [15]
+    && ($gimmick_rows[7]['need_point'] ?? '') === '70' // tokenで"70pt"正規化
+    && ($gimmick_rows[8]['trait_type'] ?? '') === 'gimmick'
+    && ($gimmick_rows[8]['gimmick'] ?? []) === [88]
+    && ($gimmick_rows[8]['need_point'] ?? '') === '60' // 日本語エイリアス+60pt
+    && ($gimmick_rows[9]['trait_type'] ?? '') === 'gimmick'
+    && ($gimmick_rows[9]['gimmick'] ?? []) === [88]
+    && ($gimmick_rows[9]['need_point'] ?? '') === '150' // freeでスーパーチェンジガード+150pt
+    && !isset($gimmick_rows[10]['need_point']) // defaultレベル制トークンはpoint上書きしない
+    && ($gimmick_rows[11]['need_point'] ?? '') === '5,10,15,20,25' // csvレベル制トークン(atk_up)を破壊しない
 );
 if ($g_pass) {
     $passed_count++;
@@ -377,7 +402,29 @@ if ($g_pass) {
         echo sprintf("[PASS] %-18s : %d / %d passed\n", '祝福ギミックトークン', 1, 1);
     }
 } else {
-    $failed_cases[] = '[祝福ギミックトークン] ギミックトークン・スーパー化・ptフォールバックテストに失敗しました（取得件数: ' . count($gimmick_rows) . '）';
+    $failed_cases[] = '[祝福ギミックトークン] ギミックトークン・スーパー化・任意pt・ptフォールバックテストに失敗しました（取得件数: ' . count($gimmick_rows) . '）';
+}
+
+// 祝福トークン 不正ポイント検証テスト
+$total_count++;
+$GLOBALS['koto_last_blessing_parse_meta'] = [];
+$GLOBALS['koto_last_auto_input_errors'] = [];
+$invalid_pt_rows = koto_parse_blessing([
+    'items' => [
+        ['type' => 'token', 'token' => 'gimmick_change', 'point' => 'abc'],
+        ['type' => 'token', 'token' => 'gimmick_super_change', 'point' => 0],
+        ['type' => 'token', 'token' => 'gimmick_wall', 'point' => -10],
+    ],
+], $grouped_csv, 'auto_input_blessing');
+$invalid_pt_errs = $GLOBALS['koto_last_auto_input_errors']['auto_input_blessing'] ?? [];
+$invalid_pt_ok = (empty($invalid_pt_rows) && count($invalid_pt_errs) === 3);
+if ($invalid_pt_ok) {
+    $passed_count++;
+    if (!$test_mode) {
+        echo sprintf("[PASS] %-18s : %d / %d passed\n", '祝福不正pt検証', 1, 1);
+    }
+} else {
+    $failed_cases[] = '[祝福不正pt検証] 不正ポイント指定時のエラー検出に失敗しました（rows=' . count($invalid_pt_rows) . ', errs=' . count($invalid_pt_errs) . '）';
 }
 
 // グループドローバフ items 複数グループ指定＆未指定警告テスト

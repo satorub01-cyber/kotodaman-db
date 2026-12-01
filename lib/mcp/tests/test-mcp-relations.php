@@ -592,6 +592,124 @@ koto_rel_assert(
     'waza_type=attack の行(detail_index=0)に対するトークンパッチが target_row_type_mismatch で安全に拒否される'
 );
 
+// ------------------------------------------------------------
+// シナリオ 5: ギミック特性祝福のポイント20以外（スキーマ・作成・抽出・異常系）
+// ------------------------------------------------------------
+echo "\n=== シナリオ 5: ギミック特性祝福のポイント20以外（MCP E2E） ===\n";
+
+$b_schema_pt = koto_mcp_call_tool('get_blessing_schema', ['include_gimmicks' => true], $mk_req());
+$token_schema_has_point = false;
+foreach (($b_schema_pt['schema']['oneOf'][0]['properties']['items']['items']['oneOf'] ?? []) as $item_schema) {
+    if (($item_schema['properties']['type']['enum'][0] ?? '') === 'token' && isset($item_schema['properties']['point'])) {
+        $token_schema_has_point = true;
+    }
+}
+koto_rel_assert($token_schema_has_point, 'get_blessing_schema の token スキーマに point プロパティが含まれる');
+
+$gimmick_desc_fixed = true;
+$atk_up_is_level = false;
+foreach (($b_schema_pt['tokens'] ?? []) as $tok_meta) {
+    if (!empty($tok_meta['is_gimmick'])) {
+        if (strpos((string) ($tok_meta['description'] ?? ''), '（200pt）') !== false || strpos((string) ($tok_meta['description'] ?? ''), '、200pt）') !== false) {
+            $gimmick_desc_fixed = false;
+        }
+    }
+    if (($tok_meta['key'] ?? '') === 'atk_up' && ($tok_meta['point_pattern'] ?? '') === 'level') {
+        $atk_up_is_level = true;
+    }
+}
+koto_rel_assert($gimmick_desc_fixed, 'get_blessing_schema のギミックトークン説明に200pt固定誤記がない');
+koto_rel_assert($atk_up_is_level, 'get_blessing_schema の atk_up の point_pattern が level として出力される');
+
+$prev_e = koto_mcp_call_tool('preview_draft', [
+    'character_name' => 'テストギミック祝福E_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'items' => [
+                ['type' => 'token', 'token' => 'hp_up'],
+                ['type' => 'token', 'token' => 'gimmick_change', 'point' => 150],
+                ['type' => 'token', 'token' => 'gimmick_super_change', 'point' => '200'],
+                ['type' => 'token', 'token' => 'gimmick_wall', 'point' => 60],
+                ['type' => 'token', 'token' => 'gimmick_shield'],
+            ],
+        ],
+        'auto_input_ex_blessing' => [
+            'items' => [
+                ['type' => 'token', 'token' => 'gimmick_super_wall', 'point' => 70],
+                ['type' => 'free', 'point' => 150, 'text' => 'スーパーチェンジガード'],
+            ],
+        ],
+    ],
+], $mk_req());
+koto_rel_assert(!is_wp_error($prev_e) && !empty($prev_e['valid']), 'ギミック特性祝福（ポイント20以外）の preview_draft が成功する');
+
+$create_e = !is_wp_error($prev_e) ? koto_mcp_call_tool('create_draft', [
+    'preview_hash'    => $prev_e['preview_hash'] ?? '',
+    'idempotency_key' => 'rel-e-gimmick-pt-' . $suffix,
+], $mk_req()) : $prev_e;
+$id_e = is_array($create_e) ? (int) ($create_e['post_id'] ?? 0) : 0;
+if ($id_e > 0) {
+    $cleanup_posts[] = $id_e;
+}
+koto_rel_assert($id_e > 0, 'ギミック特性祝福（ポイント20以外）の create_draft が成功する');
+
+$draft_e = $id_e > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_e], $mk_req()) : [];
+$saved_b = $id_e > 0 ? get_field('blessing_trait_loop', $id_e) : [];
+$saved_ex = $id_e > 0 ? get_field('blessing_ex_trait_loop', $id_e) : [];
+
+koto_rel_assert(
+    is_array($saved_b)
+    && count($saved_b) === 5
+    && (string) ($saved_b[1]['need_point'] ?? '') === '150'
+    && (string) ($saved_b[2]['need_point'] ?? '') === '200'
+    && (string) ($saved_b[3]['need_point'] ?? '') === '60'
+    && (string) ($saved_b[4]['need_point'] ?? '') === '20',
+    '通常祝福のギミック行が 150 / 200 / 60 / 20(省略時) でACF保存される'
+);
+koto_rel_assert(
+    is_array($saved_ex)
+    && count($saved_ex) === 2
+    && (string) ($saved_ex[0]['need_point'] ?? '') === '70'
+    && (string) ($saved_ex[1]['need_point'] ?? '') === '150',
+    'EX祝福のギミック行（token / free正式日本語名）が 70 / 150 でACF保存される'
+);
+koto_rel_assert(
+    !is_wp_error($draft_e)
+    && !isset($draft_e['blessing'][0]['point'])
+    && ($draft_e['blessing'][1]['token'] ?? '') === 'gimmick_change'
+    && ($draft_e['blessing'][1]['point'] ?? 0) === 150
+    && ($draft_e['blessing'][2]['token'] ?? '') === 'gimmick_super_change'
+    && ($draft_e['blessing'][2]['point'] ?? 0) === 200
+    && ($draft_e['blessing'][3]['token'] ?? '') === 'gimmick_wall'
+    && ($draft_e['blessing'][3]['point'] ?? 0) === 60
+    && ($draft_e['blessing'][4]['token'] ?? '') === 'gimmick_shield'
+    && ($draft_e['blessing'][4]['point'] ?? 0) === 20
+    && ($draft_e['ex_blessing'][0]['token'] ?? '') === 'gimmick_super_wall'
+    && ($draft_e['ex_blessing'][0]['point'] ?? 0) === 70
+    && ($draft_e['ex_blessing'][1]['token'] ?? '') === 'gimmick_super_change'
+    && ($draft_e['ex_blessing'][1]['point'] ?? 0) === 150,
+    'get_draft で通常祝福・EX祝福のギミックトークンとポイント（150/200/60/20/70）が二重プレフィックスなしで正確に返る'
+);
+
+$err_bad_pt = koto_mcp_call_tool('validate', [
+    'character_name' => 'テスト不正pt_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'items' => [
+                ['type' => 'token', 'token' => 'gimmick_change', 'point' => 'abc'],
+            ],
+        ],
+    ],
+], $mk_req());
+koto_rel_assert(
+    is_wp_error($err_bad_pt)
+    && ($err_bad_pt->get_error_code() === 'VALIDATION_FAILED')
+    && ($err_bad_pt->get_error_data()['invalid_fields'][0]['reason'] ?? '') === 'invalid_value',
+    '不正な point 指定が VALIDATION_FAILED (invalid_value) で拒否される'
+);
+
 echo "\n========================================================\n";
 echo sprintf("結果: %d passed / %d failed\n", $pass_count, $fail_count);
 echo "========================================================\n";

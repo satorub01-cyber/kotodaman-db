@@ -493,7 +493,12 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
 
         $pt_pattern = $row['pt_pattern'] ?? 'default';
         $raw_pt = $row['need_point'] ?? '';
-        $point = ($raw_pt !== '' && $raw_pt !== null) ? (is_numeric($raw_pt) ? (int) $raw_pt : $raw_pt) : 20;
+        $point = null;
+        if ($pt_pattern === 'single' || ($row['trait_type'] ?? '') === 'mode_shift' || ($row['trait_type'] ?? '') === 'gimmick') {
+            $point = ($raw_pt !== '' && $raw_pt !== null) ? (is_numeric($raw_pt) ? (int) $raw_pt : $raw_pt) : 20;
+        } elseif ($raw_pt !== '' && $raw_pt !== null) {
+            $point = is_numeric($raw_pt) ? (int) $raw_pt : $raw_pt;
+        }
 
         $tt = $row['trait_type'] ?? '';
         $su = $row['status_up'] ?? '';
@@ -612,14 +617,19 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
                 }
             }
 
-            $is_super = !empty($row['super_gimmick_moji_index'])
+            $slug_is_super = (strpos($g_slug, 'super_') === 0);
+            $is_super = $slug_is_super
+                || !empty($row['super_gimmick_moji_index'])
                 || !empty($row['super_gimmick_healing'])
                 || (($row['gimmick_super_mode'] ?? '') === 'super')
                 || (strpos((string) ($row['other_text'] ?? ''), 'スーパー化') !== false);
 
             if ($g_slug !== '') {
-                $token_key = $is_super ? "gimmick_super_{$g_slug}" : "gimmick_{$g_slug}";
-                $label = $is_super ? ($g_name ? "{$g_name}・スーパー化" : 'スーパーギミック耐性') : ($g_name ?: 'ギミック耐性');
+                $base_slug = $slug_is_super ? substr($g_slug, 6) : $g_slug;
+                $token_key = $is_super ? "gimmick_super_{$base_slug}" : "gimmick_{$g_slug}";
+                $label = $is_super
+                    ? ($g_name ? (strpos($g_name, 'スーパー') !== false ? $g_name : "{$g_name}・スーパー化") : 'スーパーギミック耐性')
+                    : ($g_name ?: 'ギミック耐性');
             }
         }
 
@@ -666,7 +676,7 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
         } else {
             $item = [
                 'type'  => 'free',
-                'point' => $point,
+                'point' => $point !== null ? $point : 20,
                 'text'  => $text !== '' ? $text : ($row['trait_type'] ?? '祝福とくせい'),
             ];
         }

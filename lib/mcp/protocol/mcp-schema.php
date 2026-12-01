@@ -126,6 +126,7 @@ function koto_mcp_blessing_schema($include_gimmicks = true)
                                         'type'   => ['type' => 'string', 'enum' => ['token']],
                                         'token'  => ['type' => 'string', 'description' => '利用可能トークンキー（例: hp_up, attr_killer, gimmick_change 等）'],
                                         'target' => ['type' => 'string', 'description' => '対象の属性名（火、水等）または種族名（神、魔等）。target_typeがattr/speciesの時必要'],
+                                        'point'  => ['type' => ['integer', 'string'], 'description' => '必要祝福ポイント（非レベル制 point_pattern: "single" のトークン、特にギミック耐性・スーパーギミック耐性で画面表示の必要ポイントがデフォルトの20以外（例: 60, 70, 150, 200 等）の場合に必須指定。省略時は20。レベル制トークンでは指定不要）。'],
                                     ],
                                 ],
                                 [
@@ -202,7 +203,7 @@ function koto_mcp_blessing_schema($include_gimmicks = true)
         $dc = $def['damage_correction'] ?? '';
         $de = $def['draw_eff'] ?? '';
         $target_type = $def['target_type'] ?? 'self';
-        $pt_pattern = ($def['pt_pattern'] ?? 'default') === 'default' ? 'level' : 'single';
+        $pt_pattern = ($def['pt_pattern'] ?? 'default') === 'single' ? 'single' : 'level';
 
         $category = 'other';
         if ($is_super) {
@@ -245,12 +246,12 @@ function koto_mcp_blessing_schema($include_gimmicks = true)
         } elseif ($t_key === 'healing_up') {
             $desc = '回復効果アップ（★6: 10~20%, ★5: 5~15%）';
         } elseif ($is_super) {
-            $desc = sprintf('%s（黄色背景アイコン、200pt）', $def['label'] ?? 'スーパーギミック耐性');
+            $desc = sprintf('%s（黄色背景アイコン、省略時20pt。画面表示の必要ポイントが20以外の場合は必ず point に指定すること。例: 150, 200）', $def['label'] ?? 'スーパーギミック耐性');
         } elseif ($is_gimmick) {
-            $desc = sprintf('%s（200pt）', $def['label'] ?? 'ギミック耐性');
+            $desc = sprintf('%s（省略時20pt。画面表示の必要ポイントが20以外の場合は必ず point に指定すること。例: 60, 70, 150, 200）', $def['label'] ?? 'ギミック耐性');
         }
 
-        $tokens[] = [
+        $token_entry = [
             'key'           => (string) $t_key,
             'label'         => (string) ($def['label'] ?? $t_key),
             'category'      => $category,
@@ -260,6 +261,10 @@ function koto_mcp_blessing_schema($include_gimmicks = true)
             'is_gimmick'    => $is_gimmick,
             'is_super'      => $is_super,
         ];
+        if ($pt_pattern === 'single') {
+            $token_entry['default_point'] = (int) ($def['need_point'] ?? 20);
+        }
+        $tokens[] = $token_entry;
     }
 
     // テンプレート一覧の収集
