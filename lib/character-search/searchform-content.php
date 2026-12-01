@@ -60,8 +60,6 @@
             <div class="search-modal-body" id="advanced-search-panel">
                 <div class="tab-content is-active" data-content="tab-basic">
                     <div class="search-section">
-                        <input type="checkbox" name="include_trait_status_resistance" value="1" <?php checked(isset($_GET['include_trait_status_resistance']) && $_GET['include_trait_status_resistance'] === '1'); ?>>
-                        <span>自由入力で個別とくせい由来の状態異常耐性も含める</span>
                         <p class="section-title">文字の軸
                             <?php
                             render_simple_relation_toggle('tx_axis');
@@ -154,6 +152,8 @@
                             placeholder="例：石見舞菜香（苗字・名前のみも可）" />
                     </div>
                     <div class="search-divider"></div>
+                    <input type="checkbox" name="include_trait_status_resistance" value="1" <?php checked(isset($_GET['include_trait_status_resistance']) && $_GET['include_trait_status_resistance'] === '1'); ?>>
+                    <span>自由入力で個別とくせい由来の状態異常耐性も含める</span>
                 </div>
 
                 <div class="tab-content" data-content="tab-waza">
