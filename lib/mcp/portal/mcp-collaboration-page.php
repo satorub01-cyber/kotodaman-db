@@ -1,10 +1,10 @@
 <?php
 /**
- * 協力者ポータル＆ユーザー登録モジュール
+ * 協力者募集ページ＆チェッカーアカウント登録モジュール
  *
  * - 固定ページテンプレート（collaboration-page.php）およびショートコード [koto_collaborate_portal] の共通描画
  * - メール認証付きセルフユーザー登録（認証完了と同時に checker ロールとして作成）
- * - AI-assistant 下書きチェック・DBエディタ・倍率調査への導線および実績・広告非表示ステータス表示
+ * - AI作成下書きのチェック・公開、攻撃・回復倍率調査への導線および実績・広告非表示ステータス表示
  */
 
 if (!defined('ABSPATH')) {
@@ -190,10 +190,10 @@ function koto_mcp_collab_submit_registration(array $input) {
 
     if (empty($input['skip_mail'])) {
         $site_name = get_bloginfo('name');
-        $subject = sprintf('[%s] メールアドレス認証（協力者アカウント登録）', $site_name);
+        $subject = sprintf('[%s] メールアドレス認証（編集協力アカウント登録）', $site_name);
         $message = sprintf(
             "%s 様\n\n"
-            . "「%s」への協力者登録リクエストを受け付けました。\n"
+            . "「%s」への編集協力アカウント登録を受け付けました。\n"
             . "以下のリンクを24時間以内にクリックしてメールアドレスの認証を完了してください。\n\n"
             . "%s\n\n"
             . "※このリンクを開くまでアカウントは作成されません。\n"
@@ -302,12 +302,12 @@ function koto_mcp_collab_verify_registration(string $token) {
 /**
  * フラッシュ通知用の短いトークンをtransient保存
  */
-function koto_mcp_collab_store_notice(string $type, string $message): string {
+function koto_mcp_collab_store_notice(string $type, string $message, array $extra = []): string {
     $key = bin2hex(random_bytes(8));
-    set_transient('koto_mcp_collab_notice_' . $key, [
+    set_transient('koto_mcp_collab_notice_' . $key, array_merge([
         'type'    => $type === 'success' ? 'success' : 'error',
         'message' => $message,
-    ], 5 * MINUTE_IN_SECONDS);
+    ], $extra), 5 * MINUTE_IN_SECONDS);
     return $key;
 }
 
@@ -322,8 +322,8 @@ add_action('template_redirect', function (): void {
         if (is_wp_error($result)) {
             $nk = koto_mcp_collab_store_notice('error', $result->get_error_message());
         } else {
-            $msg = 'メールアドレスの認証が完了し、チェッカーアカウント（' . $result['username'] . '）を作成しました。ログイン後すぐにAI下書きのチェックや倍率調査にご協力いただけます。';
-            $nk = koto_mcp_collab_store_notice('success', $msg);
+            $msg = 'メールアドレスの認証が完了し、チェッカーアカウント（' . $result['username'] . '）を作成しました。ログインするとすぐにAI下書きのチェックや編集にご協力いただけます。';
+            $nk = koto_mcp_collab_store_notice('success', $msg, ['show_login' => true]);
         }
         $redirect = add_query_arg('koto_reg_notice', $nk, koto_mcp_collab_current_url());
         wp_safe_redirect($redirect);
@@ -409,7 +409,7 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
     $is_template = !empty($args['is_template']);
     $page_title  = trim((string) ($args['page_title'] ?? ''));
     if ($page_title === '') {
-        $page_title = 'コトダマンDB 編集協力ポータル';
+        $page_title = 'コトダマンDB 編集協力のご案内';
     }
 
     $notice = null;
@@ -435,10 +435,12 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
         : false;
 
     $portal_url       = koto_mcp_collab_current_url();
+    $login_url        = wp_login_url($portal_url);
     $db_editor_url    = admin_url('admin.php?page=koto-acf-editor');
     $draft_list_url   = admin_url('edit.php?post_type=character&post_status=draft');
     $blank_charas_url = home_url('/mgn-blank-charas/');
     $calc_url         = home_url('/magnification-calc/');
+    $discord_url      = 'https://discord.gg/cmjGCXe6u5';
 
     $hero_tag    = $is_template ? 'h1' : 'h2';
     $section_tag = $is_template ? 'h2' : 'h3';
@@ -450,23 +452,39 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
     ?>
     <div class="<?php echo esc_attr($wrap_class); ?>">
         <div class="koto-collab-hero">
+            <p class="koto-collab-eyebrow">編集協力者募集中</p>
             <<?php echo $hero_tag; ?> class="koto-collab-hero-title"><?php echo esc_html($page_title); ?></<?php echo $hero_tag; ?>>
-            <p class="koto-collab-hero-lead">AI-assistant が作成したキャラクター下書きのチェック・公開作業、攻撃・回復倍率の調査協力、およびチェッカー（<code>checker</code>）アカウントの新規登録手順をまとめています。</p>
+            <p class="koto-collab-hero-lead">コトダマンDBでは、掲載データの充実にご協力いただける方を募集しています。AIが作成したキャラクター下書きのチェック・公開や、攻撃・回復倍率の調査・情報提供など、ご自身のペースでできることからお気軽にご参加ください。</p>
+            <div class="koto-collab-hero-highlights">
+                <span class="koto-collab-pill">下書きチェック：無料登録ですぐ参加</span>
+                <span class="koto-collab-pill is-accent">1件以上のチェック完了で広告非表示</span>
+                <span class="koto-collab-pill">倍率調査・情報提供：登録不要</span>
+            </div>
         </div>
 
         <?php if ($notice): ?>
             <div class="koto-collab-notice <?php echo $notice['type'] === 'success' ? 'koto-collab-notice-success' : 'koto-collab-notice-error'; ?>">
-                <?php echo esc_html($notice['message']); ?>
+                <p class="koto-collab-notice-text"><?php echo esc_html($notice['message']); ?></p>
+                <?php if (!empty($notice['show_login']) && !$is_logged_in): ?>
+                    <div class="koto-collab-notice-actions">
+                        <a class="koto-collab-btn koto-collab-btn-inline" href="<?php echo esc_url($login_url); ?>">ログインして作業を始める</a>
+                    </div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
         <section class="koto-collab-section" id="koto-collab-overview">
-            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">1</span><span>協力の方法を選ぶ</span></<?php echo $section_tag; ?>>
+            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">1</span><span>募集している協力内容</span></<?php echo $section_tag; ?>>
             <div class="koto-collab-cards">
                 <div class="koto-collab-card">
                     <div class="koto-collab-card-body">
-                        <<?php echo $card_tag; ?> class="koto-collab-card-title">AI下書きのチェック＆公開</<?php echo $card_tag; ?>>
-                        <p class="koto-collab-card-text">AI-assistant が作成したキャラクター下書きを DBエディタで確認し、問題なければチェック完了・公開する作業です。1件以上のチェックで広告が非表示になります。</p>
+                        <div class="koto-collab-card-meta">
+                            <span class="koto-collab-card-badge">要アカウント登録（無料）</span>
+                            <span class="koto-collab-card-badge is-perk">1件完了で広告非表示</span>
+                        </div>
+                        <<?php echo $card_tag; ?> class="koto-collab-card-title">AIが作成した下書きのチェック＆公開</<?php echo $card_tag; ?>>
+                        <p class="koto-collab-card-text">AIが作成したキャラクター下書き（ステータス・わざ・すごわざ・とくせい・祝福など）をゲーム内データと見比べて確認・修正し、公開していただく作業です。1件以上のチェック完了で、ログイン中のサイト内広告が非表示になります。</p>
+                        <p class="koto-collab-card-sublink"><a href="#koto-collab-check-guide">チェック作業の具体的な流れを見る ↓</a></p>
                     </div>
                     <div class="koto-collab-card-actions">
                         <?php if ($is_logged_in): ?>
@@ -474,45 +492,41 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                             <a class="koto-collab-btn koto-collab-btn-secondary" href="<?php echo esc_url($draft_list_url); ?>">下書きキャラ一覧を見る</a>
                         <?php else: ?>
                             <a class="koto-collab-btn" href="#koto-collab-register">チェッカー登録して始める</a>
+                            <a class="koto-collab-btn koto-collab-btn-outline" href="<?php echo esc_url($login_url); ?>">すでに登録済みの方（ログイン）</a>
                         <?php endif; ?>
                     </div>
                 </div>
                 <div class="koto-collab-card">
                     <div class="koto-collab-card-body">
-                        <<?php echo $card_tag; ?> class="koto-collab-card-title">倍率調査・Discordから協力</<?php echo $card_tag; ?>>
-                        <p class="koto-collab-card-text">攻撃・回復倍率が未調査のキャラクターの調査や、計算ツールを使った倍率の算出・スクリーンショット提供からご参加いただけます。</p>
+                        <div class="koto-collab-card-meta">
+                            <span class="koto-collab-card-badge is-open">アカウント登録不要</span>
+                        </div>
+                        <<?php echo $card_tag; ?> class="koto-collab-card-title">攻撃・回復倍率の調査＆情報提供</<?php echo $card_tag; ?>>
+                        <p class="koto-collab-card-text">倍率がまだ入力されていないキャラクターについて、計算ツールを使った倍率の算出や、シンプルな環境でのスクリーンショット提供などからご参加いただけます。1キャラからのご報告も大歓迎です。</p>
+                        <p class="koto-collab-card-sublink"><a href="#koto-collab-check-guide">倍率調査の進め方を見る ↓</a></p>
                     </div>
                     <div class="koto-collab-card-actions">
-                        <a class="koto-collab-btn koto-collab-btn-secondary" href="<?php echo esc_url($blank_charas_url); ?>">倍率未調査キャラを見る</a>
-                        <a class="koto-collab-btn" href="<?php echo esc_url($calc_url); ?>">倍率計算機を使う</a>
-                        <a class="koto-collab-btn koto-collab-btn-discord" href="https://discord.gg/cmjGCXe6u5" target="_blank" rel="noopener noreferrer">Discordで参加する</a>
-                    </div>
-                </div>
-                <div class="koto-collab-card">
-                    <div class="koto-collab-card-body">
-                        <<?php echo $card_tag; ?> class="koto-collab-card-title">作業の流れを確認する</<?php echo $card_tag; ?>>
-                        <p class="koto-collab-card-text">DBエディタでの確認ポイントや、「確認完了にする」フラグの操作方法、倍率調査の進め方をステップごとに解説しています。</p>
-                    </div>
-                    <div class="koto-collab-card-actions">
-                        <a class="koto-collab-btn koto-collab-btn-secondary" href="#koto-collab-check-guide">チェック・調査手順を見る</a>
+                        <a class="koto-collab-btn koto-collab-btn-secondary" href="<?php echo esc_url($blank_charas_url); ?>">倍率未調査キャラ一覧を見る</a>
+                        <a class="koto-collab-btn" href="<?php echo esc_url($calc_url); ?>">簡易ダメージ・倍率計算機を使う</a>
+                        <a class="koto-collab-btn koto-collab-btn-discord" href="<?php echo esc_url($discord_url); ?>" target="_blank" rel="noopener noreferrer">運営Discordで情報提供する</a>
                     </div>
                 </div>
             </div>
         </section>
 
         <section class="koto-collab-section" id="koto-collab-register">
-            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">2</span><span>チェッカーアカウント登録（承認不要・メール認証）</span></<?php echo $section_tag; ?>>
+            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">2</span><span>協力者（チェッカー）アカウント登録・ログイン</span></<?php echo $section_tag; ?>>
             <?php if ($is_logged_in && $current_user): ?>
                 <div class="koto-collab-logged-in-box">
-                    <p>現在 <strong><?php echo esc_html($current_user->display_name); ?></strong>（<code><?php echo esc_html($current_user->user_login); ?></code>）としてログイン中です。</p>
+                    <p>現在 <strong><?php echo esc_html($current_user->display_name); ?></strong>（ユーザー名: <code><?php echo esc_html($current_user->user_login); ?></code>）としてログイン中です。</p>
                     <div class="koto-collab-status-row">
                         <span class="koto-collab-status-badge">チェック実績: <?php echo esc_html((string) $checked_count); ?>件</span>
                         <?php if ($ads_hidden): ?>
-                            <span class="koto-collab-status-badge is-ad-free">広告表示: 非表示（特典適用中）</span>
+                            <span class="koto-collab-status-badge is-ad-free">サイト内広告: 非表示（特典適用中）</span>
                         <?php elseif ($is_checker_role): ?>
-                            <span class="koto-collab-status-badge is-ads-shown">広告表示: 表示中（あと1件チェック完了で非表示）</span>
+                            <span class="koto-collab-status-badge is-ads-shown">サイト内広告: 表示中（あと1件チェック完了で非表示）</span>
                         <?php else: ?>
-                            <span class="koto-collab-status-badge is-ads-shown">広告表示: 通常表示</span>
+                            <span class="koto-collab-status-badge is-ads-shown">サイト内広告: 通常表示</span>
                         <?php endif; ?>
                     </div>
                     <div class="koto-collab-quick-actions">
@@ -523,14 +537,18 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                     </div>
                 </div>
             <?php else: ?>
-                <p class="koto-collab-desc">フォーム送信後に届く確認メール内のリンクをクリックすると、承認待ちなしで自動的にチェッカー（<code>checker</code>）アカウントが作成されます。AI-assistant が作成した下書きの編集・公開や、ご自身のキャラクター投稿を行えます。</p>
+                <div class="koto-collab-login-bar">
+                    <p class="koto-collab-login-bar-text">すでにアカウントをお持ちの方はこちらからログインして作業を始められます。</p>
+                    <a class="koto-collab-btn koto-collab-btn-outline koto-collab-btn-inline" href="<?php echo esc_url($login_url); ?>">ログインする</a>
+                </div>
+                <p class="koto-collab-desc">下書きのチェック・公開を行うには、無料の協力者（チェッカー）アカウントが必要です。下のフォーム送信後に届く確認メール内のリンクを開くだけで登録が完了し、管理者の承認を待たずすぐにご参加いただけます。</p>
                 <form method="post" class="koto-collab-form" action="<?php echo esc_url($portal_url); ?>">
                     <?php wp_nonce_field('koto_collab_register', 'koto_collab_reg_nonce'); ?>
                     <input type="hidden" name="koto_reg_return_url" value="<?php echo esc_attr($portal_url); ?>">
                     <div class="koto-collab-form-grid">
                         <div class="koto-collab-form-row">
                             <label for="koto_reg_username">ユーザー名（必須・半角英数字3〜60文字）</label>
-                            <input type="text" id="koto_reg_username" name="koto_reg_username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.\-]+" autocomplete="username" placeholder="例: kotodaman_checker01">
+                            <input type="text" id="koto_reg_username" name="koto_reg_username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.\-]+" autocomplete="username" placeholder="例: kotodaman_fan01">
                         </div>
                         <div class="koto-collab-form-row">
                             <label for="koto_reg_email">メールアドレス（必須・認証メール送信先）</label>
@@ -546,14 +564,17 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                         </div>
                         <div class="koto-collab-form-row">
                             <label for="koto_reg_display_name">表示名（任意・未入力時はユーザー名）</label>
-                            <input type="text" id="koto_reg_display_name" name="koto_reg_display_name" maxlength="60" placeholder="例: 編集協力者A">
+                            <input type="text" id="koto_reg_display_name" name="koto_reg_display_name" maxlength="60" placeholder="例: 編集協力者">
                         </div>
                     </div>
                     <div class="koto-collab-hp-field" aria-hidden="true">
                         <label for="koto_reg_hp_url">Website</label>
                         <input type="text" id="koto_reg_hp_url" name="website_url" value="" tabindex="-1" autocomplete="off">
                     </div>
-                    <p class="koto-collab-hint">※ 登録後、AI-assistant の下書きまたは自分の投稿のみ編集・公開できます（他ユーザーが作成した記事の編集やサイト設定変更は行えません）。1件以上のチェック実績（要確認フラグの解除）がある <code>checker</code> にはサイト内広告が表示されなくなります。</p>
+                    <ul class="koto-collab-hint-list">
+                        <li>編集できるのは「AIが作成したキャラクター下書き・記事」および「ご自身が作成した記事」に限られます（他の協力者が作成した記事の編集やサイト設定の変更は行えません）。</li>
+                        <li>ご協力への感謝として、1件以上チェックを完了していただくとログイン中はサイト内の広告が非表示になります。</li>
+                    </ul>
                     <div class="koto-collab-form-actions">
                         <button type="submit" name="koto_collab_reg_submit" value="1" class="koto-collab-btn koto-collab-btn-submit">確認メールを送信して登録する</button>
                     </div>
@@ -562,23 +583,23 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
         </section>
 
         <section class="koto-collab-section" id="koto-collab-check-guide">
-            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">3</span><span>AI下書きチェック・倍率調査の手順</span></<?php echo $section_tag; ?>>
+            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">3</span><span>チェック・倍率調査の手順</span></<?php echo $section_tag; ?>>
             <div class="koto-collab-guide-grid">
                 <div class="koto-collab-guide-card">
-                    <<?php echo $guide_tag; ?> class="koto-collab-guide-card-title">AI-assistant 下書きのチェック手順</<?php echo $guide_tag; ?>>
-                    <ol class="koto-ai-steps">
-                        <li>ログイン後、管理画面の「<a href="<?php echo esc_url($draft_list_url); ?>">キャラクター下書き一覧</a>」または「<a href="<?php echo esc_url($db_editor_url); ?>">DBエディタ</a>」を開きます。</li>
-                        <li>AI-assistant が作成した下書きを選択し、ゲーム内の性能（ステータス・わざ・すごわざ・とくせい・祝福など）と入力内容に誤りがないか確認・修正します。</li>
-                        <li>内容の確認が終わったら、DBエディタ上部の「確認完了にする」ボタン（または「公開 / 更新」ボタン）を押して要確認フラグを下げます。</li>
-                        <li>要確認フラグを1記事でも下げるとチェック実績が記録され、<code>checker</code> ユーザーはサイト内の広告が非表示になります（実績は1記事につき1回までカウントされます）。</li>
+                    <<?php echo $guide_tag; ?> class="koto-collab-guide-card-title">AI作成の下書きをチェック・公開する手順</<?php echo $guide_tag; ?>>
+                    <ol class="koto-collab-steps">
+                        <li>ログイン後、管理画面の「<a href="<?php echo esc_url($draft_list_url); ?>">下書きキャラ一覧</a>」または「<a href="<?php echo esc_url($db_editor_url); ?>">DBエディタ</a>」を開きます。</li>
+                        <li>AIが作成した下書きを選び、ゲーム内の性能（ステータス・わざ・すごわざ・とくせい・祝福など）と入力内容に誤りや抜けがないか確認・修正します。</li>
+                        <li>確認が終わったら、DBエディタ上部の「公開 / 更新」ボタンで公開する（または下書きのまま確認だけ終える場合は「確認完了にする」ボタンを押す）とチェック完了となります。</li>
+                        <li>1件以上チェックを完了すると実績が記録され、ログイン中のサイト内広告が非表示になります（実績は1キャラにつき1回までカウントされます）。</li>
                     </ol>
                 </div>
                 <div class="koto-collab-guide-card">
-                    <<?php echo $guide_tag; ?> class="koto-collab-guide-card-title">攻撃・回復倍率の調査手順</<?php echo $guide_tag; ?>>
-                    <ol class="koto-ai-steps">
-                        <li>「<a href="<?php echo esc_url($blank_charas_url); ?>">倍率未調査キャラ一覧</a>」から倍率が未入力のキャラクターを探します。</li>
-                        <li>実戦でのダメージ数値やスクショをもとに「<a href="<?php echo esc_url($calc_url); ?>">簡易ダメージ・倍率計算機</a>」で倍率を逆算・検算します。</li>
-                        <li>算出した倍率や検証結果のスクリーンショットは、<a href="https://discord.gg/cmjGCXe6u5" target="_blank" rel="noopener noreferrer">Discordサーバー</a>での報告または DBエディタでの直接入力にお役立てください。</li>
+                    <<?php echo $guide_tag; ?> class="koto-collab-guide-card-title">攻撃・回復倍率を調査・提供する手順</<?php echo $guide_tag; ?>>
+                    <ol class="koto-collab-steps">
+                        <li>「<a href="<?php echo esc_url($blank_charas_url); ?>">倍率未調査キャラ一覧</a>」から、倍率がまだ入力されていないキャラクターを探します。</li>
+                        <li>ゲーム内でのダメージ数値やスクリーンショットをもとに、「<a href="<?php echo esc_url($calc_url); ?>">簡易ダメージ・倍率計算機</a>」で倍率を算出・検算します（計算のやり方は未調査キャラ一覧ページ内の解説動画も参考になります）。</li>
+                        <li>算出した倍率や検証用のスクリーンショットは、<a href="<?php echo esc_url($discord_url); ?>" target="_blank" rel="noopener noreferrer">運営Discordサーバー</a>でご共有いただくか、アカウントをお持ちの方は DBエディタから直接ご入力ください。</li>
                     </ol>
                 </div>
             </div>
