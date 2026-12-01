@@ -484,6 +484,17 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
     if (!is_array($rows) || empty($rows)) {
         return [];
     }
+    $raw_rows = ($fdef && !empty($fdef['key'])) ? get_field($fdef['key'], $post_id, false) : get_field($field_name, $post_id, false);
+    $raw_rows = is_array($raw_rows) ? array_values($raw_rows) : [];
+    $gimmick_sub_key = '';
+    if (is_array($fdef) && !empty($fdef['sub_fields']) && is_array($fdef['sub_fields'])) {
+        foreach ($fdef['sub_fields'] as $sf) {
+            if (($sf['name'] ?? '') === 'gimmick' && !empty($sf['key'])) {
+                $gimmick_sub_key = (string) $sf['key'];
+                break;
+            }
+        }
+    }
 
     $items = [];
     foreach (array_values($rows) as $row_index => $row) {
@@ -512,6 +523,8 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
         $token_key = '';
         $label = '';
         $target_name = '';
+        $gimmick_term_id = 0;
+        $unresolved_gimmick_id = 0;
 
         if ($tt === 'mode_shift') {
             $rel = (string) ($row['relation_ship'] ?? 'mode_shift');
@@ -597,16 +610,21 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
             if (is_object($g_val)) {
                 $g_slug = $g_val->slug ?? '';
                 $g_name = $g_val->name ?? '';
+                $gimmick_term_id = (int) ($g_val->term_id ?? 0);
             } elseif (is_array($g_val) && !empty($g_val)) {
                 $first = reset($g_val);
                 if (is_object($first)) {
                     $g_slug = $first->slug ?? '';
                     $g_name = $first->name ?? '';
+                    $gimmick_term_id = (int) ($first->term_id ?? 0);
                 } elseif (is_numeric($first)) {
                     $t = get_term((int) $first, 'gimmick');
                     if ($t && !is_wp_error($t)) {
                         $g_slug = $t->slug;
                         $g_name = $t->name;
+                        $gimmick_term_id = (int) $t->term_id;
+                    } else {
+                        $unresolved_gimmick_id = (int) $first;
                     }
                 }
             } elseif (is_numeric($g_val)) {
@@ -614,6 +632,32 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
                 if ($t && !is_wp_error($t)) {
                     $g_slug = $t->slug;
                     $g_name = $t->name;
+                    $gimmick_term_id = (int) $t->term_id;
+                } else {
+                    $unresolved_gimmick_id = (int) $g_val;
+                }
+            }
+
+            // ACFフォーマット済み値で解決できなかった場合、raw保存値から不正/未解決のギミックIDを確認
+            if ($g_slug === '' && $unresolved_gimmick_id === 0) {
+                $raw_row = $raw_rows[$row_index] ?? null;
+                if (is_array($raw_row)) {
+                    $raw_g = ($gimmick_sub_key !== '' && array_key_exists($gimmick_sub_key, $raw_row))
+                        ? $raw_row[$gimmick_sub_key]
+                        : ($raw_row['gimmick'] ?? null);
+                    if (is_array($raw_g) && !empty($raw_g)) {
+                        $raw_g = reset($raw_g);
+                    }
+                    if (is_numeric($raw_g) && (int) $raw_g > 0) {
+                        $t = get_term((int) $raw_g, 'gimmick');
+                        if ($t && !is_wp_error($t) && ($t->taxonomy ?? '') === 'gimmick') {
+                            $g_slug = $t->slug;
+                            $g_name = $t->name;
+                            $gimmick_term_id = (int) $t->term_id;
+                        } else {
+                            $unresolved_gimmick_id = (int) $raw_g;
+                        }
+                    }
                 }
             }
 
@@ -647,7 +691,7 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
             } elseif (!empty($row['min_value'])) {
                 $temp_row['trait_rate'] = $row['min_value'];
             }
-            $gen_text = get_koto_trait_text_from_row($temp_row);
+            $gen_text = trim(wp_strip_all_tags((string) get_koto_trait_text_from_row($temp_row)));
             if ($gen_text !== '') {
                 $text = $gen_text;
             }
@@ -667,6 +711,9 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
             if ($point !== '' && $point !== null) {
                 $item['point'] = $point;
             }
+            if ($gimmick_term_id > 0) {
+                $item['gimmick_id'] = $gimmick_term_id;
+            }
             if ($label !== '') {
                 $item['label'] = $label;
             }
@@ -679,6 +726,9 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
                 'point' => $point !== null ? $point : 20,
                 'text'  => $text !== '' ? $text : ($row['trait_type'] ?? '祝福とくせい'),
             ];
+            if ($tt === 'gimmick' && $unresolved_gimmick_id > 0) {
+                $item['unresolved_gimmick_id'] = $unresolved_gimmick_id;
+            }
         }
 
         $items[] = $item;

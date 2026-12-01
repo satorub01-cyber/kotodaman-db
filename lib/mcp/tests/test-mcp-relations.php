@@ -674,23 +674,53 @@ koto_rel_assert(
     && (string) ($saved_ex[1]['need_point'] ?? '') === '150',
     'EX祝福のギミック行（token / free正式日本語名）が 70 / 150 でACF保存される'
 );
+$expected_change_term = get_term_by('slug', 'change', 'gimmick');
+$expected_super_change_term = get_term_by('slug', 'super_change', 'gimmick');
+$expected_super_wall_term = get_term_by('slug', 'super_wall', 'gimmick');
+$expected_change_id = ($expected_change_term && !is_wp_error($expected_change_term)) ? (int) $expected_change_term->term_id : 0;
+$expected_super_change_id = ($expected_super_change_term && !is_wp_error($expected_super_change_term)) ? (int) $expected_super_change_term->term_id : 0;
+$expected_super_wall_id = ($expected_super_wall_term && !is_wp_error($expected_super_wall_term)) ? (int) $expected_super_wall_term->term_id : 0;
+
 koto_rel_assert(
     !is_wp_error($draft_e)
     && !isset($draft_e['blessing'][0]['point'])
     && ($draft_e['blessing'][1]['token'] ?? '') === 'gimmick_change'
     && ($draft_e['blessing'][1]['point'] ?? 0) === 150
+    && ($draft_e['blessing'][1]['gimmick_id'] ?? 0) === $expected_change_id
+    && strpos((string) ($draft_e['blessing'][1]['text'] ?? ''), '<a') === false
     && ($draft_e['blessing'][2]['token'] ?? '') === 'gimmick_super_change'
     && ($draft_e['blessing'][2]['point'] ?? 0) === 200
+    && ($draft_e['blessing'][2]['gimmick_id'] ?? 0) === $expected_super_change_id
     && ($draft_e['blessing'][3]['token'] ?? '') === 'gimmick_wall'
     && ($draft_e['blessing'][3]['point'] ?? 0) === 60
     && ($draft_e['blessing'][4]['token'] ?? '') === 'gimmick_shield'
     && ($draft_e['blessing'][4]['point'] ?? 0) === 20
     && ($draft_e['ex_blessing'][0]['token'] ?? '') === 'gimmick_super_wall'
     && ($draft_e['ex_blessing'][0]['point'] ?? 0) === 70
+    && ($draft_e['ex_blessing'][0]['gimmick_id'] ?? 0) === $expected_super_wall_id
     && ($draft_e['ex_blessing'][1]['token'] ?? '') === 'gimmick_super_change'
-    && ($draft_e['ex_blessing'][1]['point'] ?? 0) === 150,
-    'get_draft で通常祝福・EX祝福のギミックトークンとポイント（150/200/60/20/70）が二重プレフィックスなしで正確に返る'
+    && ($draft_e['ex_blessing'][1]['point'] ?? 0) === 150
+    && ($draft_e['ex_blessing'][1]['gimmick_id'] ?? 0) === $expected_super_change_id,
+    'get_draft で通常祝福・EX祝福のギミックトークン・gimmick_id・ポイント（150/200/60/20/70）が正確に返る'
 );
+
+// 破損ギミックID（別環境の不正ID等）が残存する行でも get_draft で unresolved_gimmick_id として判別可能
+$b_fdef_e = koto_get_top_level_character_acf_field('blessing_trait_loop');
+if ($id_e > 0 && is_array($b_fdef_e) && !empty($b_fdef_e['key'])) {
+    $broken_rows = koto_convert_acf_rows_to_field_keys([
+        ['trait_type' => 'gimmick', 'pt_pattern' => 'single', 'need_point' => '150', 'gimmick' => [999999]],
+    ], $b_fdef_e);
+    update_field($b_fdef_e['key'], $broken_rows, $id_e);
+    clean_post_cache($id_e);
+    acf_flush_value_cache($id_e);
+    $draft_e_broken = koto_mcp_call_tool('get_draft', ['post_id' => $id_e], $mk_req());
+    koto_rel_assert(
+        !is_wp_error($draft_e_broken)
+        && ($draft_e_broken['blessing'][0]['point'] ?? 0) === 150
+        && ($draft_e_broken['blessing'][0]['unresolved_gimmick_id'] ?? 0) === 999999,
+        '不正なギミックIDが残存する行でも get_draft で unresolved_gimmick_id として判別できる'
+    );
+}
 
 $err_bad_pt = koto_mcp_call_tool('validate', [
     'character_name' => 'テスト不正pt_' . $suffix,

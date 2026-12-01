@@ -427,6 +427,33 @@ if ($invalid_pt_ok) {
     $failed_cases[] = '[祝福不正pt検証] 不正ポイント指定時のエラー検出に失敗しました（rows=' . count($invalid_pt_rows) . ', errs=' . count($invalid_pt_errs) . '）';
 }
 
+// ギミックターム環境非依存解決テスト（ハードコードIDがDBと異なる環境でも slug / name で解決）
+$total_count++;
+$resolved_by_slug = koto_resolve_blessing_gimmick_term([
+    'gimmick_slug' => 'change',
+    'label'        => 'チェンジガード',
+    'gimmick_id'   => 999999,
+]);
+$resolved_by_name = koto_resolve_blessing_gimmick_term([
+    'gimmick_slug' => 'nonexistent_slug_test',
+    'label'        => 'チェンジガード・スーパー化',
+    'gimmick_id'   => 999999,
+]);
+$gimmick_dyn_ok = (
+    $resolved_by_slug instanceof WP_Term
+    && (int) $resolved_by_slug->term_id === 71
+    && $resolved_by_name instanceof WP_Term
+    && (int) $resolved_by_name->term_id === 88
+);
+if ($gimmick_dyn_ok) {
+    $passed_count++;
+    if (!$test_mode) {
+        echo sprintf("[PASS] %-18s : %d / %d passed\n", 'ギミック動的解決', 1, 1);
+    }
+} else {
+    $failed_cases[] = '[ギミック動的解決] ハードコードID不一致時の slug / name 動的解決に失敗しました';
+}
+
 // グループドローバフ items 複数グループ指定＆未指定警告テスト
 $group_draw_multi_input = [
     'items' => [

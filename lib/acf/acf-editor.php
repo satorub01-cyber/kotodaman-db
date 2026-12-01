@@ -128,8 +128,10 @@ function koto_get_blessing_tokens_with_icons()
         $icon_url = '';
         $is_gimmick = !empty($t_def['is_gimmick']);
         $is_super = !empty($t_def['is_super']);
-        if ($is_gimmick && !empty($t_def['gimmick_id'])) {
-            $term = function_exists('get_term') ? get_term((int)$t_def['gimmick_id'], 'gimmick') : null;
+        if ($is_gimmick) {
+            $term = function_exists('koto_resolve_blessing_gimmick_term')
+                ? koto_resolve_blessing_gimmick_term($t_def)
+                : (!empty($t_def['gimmick_id']) && function_exists('get_term') ? get_term((int) $t_def['gimmick_id'], 'gimmick') : null);
             if ($term && !is_wp_error($term) && function_exists('get_field')) {
                 $icon_id = get_field('term_icon', $term);
                 if ($icon_id && function_exists('wp_get_attachment_image_url')) {

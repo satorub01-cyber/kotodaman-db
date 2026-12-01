@@ -978,6 +978,86 @@ function koto_resolve_blessing_affiliations($context = [], $target_id = null)
 }
 
 /**
+ * ギミックトークン定義から実行中環境の gimmick タクソノミー WP_Term を動的に解決する。
+ *
+ * 環境（ローカル/ステージング/本番）によって term_id は異なるため、
+ * 1. gimmick_slug（アンダースコア/ハイフン揺れ含む）による検索
+ * 2. 正式名称（label / 「◯◯・スーパー化」→「スーパー◯◯」変換名 等）による検索
+ * 3. 最終フォールバックとして gimmick_id（gimmick タクソノミー所属確認済みのみ）
+ * の優先順で解決する。
+ *
+ * @param array<string, mixed> $def ギミックトークン定義配列。
+ * @return WP_Term|null 解決されたタームオブジェクト（見つからない場合は null）。
+ */
+function koto_resolve_blessing_gimmick_term(array $def)
+{
+    static $cache = [];
+
+    $slug = trim((string) ($def['gimmick_slug'] ?? ''));
+    $label = trim((string) ($def['label'] ?? ''));
+    $fallback_id = (int) ($def['gimmick_id'] ?? 0);
+    $cache_key = $slug . '|' . $label . '|' . $fallback_id;
+
+    if (array_key_exists($cache_key, $cache)) {
+        return $cache[$cache_key];
+    }
+
+    if (function_exists('get_term_by')) {
+        // 1. slug で動的解決（最優先）
+        if ($slug !== '') {
+            $slug_candidates = [$slug];
+            $hyphen_slug = str_replace('_', '-', $slug);
+            if ($hyphen_slug !== $slug) {
+                $slug_candidates[] = $hyphen_slug;
+            }
+            $underscore_slug = str_replace('-', '_', $slug);
+            if ($underscore_slug !== $slug) {
+                $slug_candidates[] = $underscore_slug;
+            }
+            foreach (array_unique($slug_candidates) as $s_cand) {
+                $t = get_term_by('slug', $s_cand, 'gimmick');
+                if ($t && !is_wp_error($t)) {
+                    $cache[$cache_key] = $t;
+                    return $t;
+                }
+            }
+        }
+
+        // 2. 名称で動的解決（フォールバック）
+        if ($label !== '') {
+            $name_candidates = [$label];
+            if (preg_match('/^(.+?)[・_]スーパー化$/u', $label, $m)) {
+                $name_candidates[] = 'スーパー' . $m[1];
+            }
+            if ($label === 'ウォール') {
+                $name_candidates[] = 'ウォールブレイカー';
+            } elseif ($label === 'シールド') {
+                $name_candidates[] = 'シールドブレイカー';
+            }
+            foreach (array_unique($name_candidates) as $n_cand) {
+                $t = get_term_by('name', $n_cand, 'gimmick');
+                if ($t && !is_wp_error($t)) {
+                    $cache[$cache_key] = $t;
+                    return $t;
+                }
+            }
+        }
+    }
+
+    // 3. 最終フォールバック: ハードコードIDが gimmick タクソノミーに実在する場合のみ採用
+    if ($fallback_id > 0 && function_exists('get_term')) {
+        $t = get_term($fallback_id, 'gimmick');
+        if ($t && !is_wp_error($t) && ($t->taxonomy ?? '') === 'gimmick') {
+            $cache[$cache_key] = $t;
+            return $t;
+        }
+    }
+
+    $cache[$cache_key] = null;
+    return null;
+}
+
+/**
  * 1つのトークン定義とパラメータからACF行データを構築する。
  *
  * @param string $base_token 基本トークン名（例: 'attr_killer', 'hp_up'）。
@@ -1069,14 +1149,17 @@ function koto_build_blessing_token_row($base_token, $target_id = null, $is_star5
         $row[$k] = $v;
     }
 
-    // ギミック対策行のタームID設定
+    // ギミック対策行のタームID設定（環境差による term_id ズレを防ぐため slug / name から動的解決を最優先）
     if (($def['trait_type'] ?? '') === 'gimmick') {
-        $gimmick_id = $def['gimmick_id'] ?? 0;
-        if (!$gimmick_id && !empty($def['gimmick_slug']) && function_exists('get_term_by')) {
-            $t = get_term_by('slug', $def['gimmick_slug'], 'gimmick');
-            if ($t && !is_wp_error($t)) {
-                $gimmick_id = (int) $t->term_id;
+        $gimmick_id = 0;
+        if (function_exists('get_term_by') || function_exists('get_term')) {
+            $gimmick_term = koto_resolve_blessing_gimmick_term($def);
+            if ($gimmick_term && !is_wp_error($gimmick_term)) {
+                $gimmick_id = (int) $gimmick_term->term_id;
             }
+        } else {
+            // WordPress 未ロードの単体環境のみ定義値フォールバック
+            $gimmick_id = (int) ($def['gimmick_id'] ?? 0);
         }
         $row['gimmick'] = $gimmick_id ? [$gimmick_id] : [];
     }
@@ -1685,6 +1768,9 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                 }
                 $row = koto_build_blessing_token_row($token_key, $target_id, $is_star5, $token_context);
                 if ($row) {
+                    if (($row['trait_type'] ?? '') === 'gimmick' && empty($row['gimmick'])) {
+                        $meta['warnings'][] = sprintf('トークン「%s」に対応するギミックタームをDBから解決できませんでした。', $def['label'] ?? $token_key);
+                    }
                     if ($def && (($def['target_type'] ?? '') === 'affiliation' || ($def['target_type'] ?? '') === 'group')) {
                         if (empty($row['target_field_group']['target_group'])) {
                             if (!empty($target_id)) {
