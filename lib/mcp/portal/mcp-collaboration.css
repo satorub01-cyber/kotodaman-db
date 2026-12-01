@@ -140,10 +140,6 @@
     margin: 0;
 }
 
-.koto-collab-portal .koto-collab-notice-actions {
-    margin-top: 10px;
-}
-
 .koto-collab-portal .koto-collab-notice-success {
     border-color: #b7dfc0;
     border-left-color: #2e7d32;
@@ -350,29 +346,6 @@
     background-color: #4752c4;
 }
 
-.koto-collab-portal .koto-collab-btn-outline {
-    background-color: #ffffff;
-    border-color: #135e96;
-    color: #135e96;
-}
-
-.koto-collab-portal .koto-collab-btn-outline:visited {
-    color: #135e96;
-}
-
-.koto-collab-portal .koto-collab-btn-outline:hover,
-.koto-collab-portal .koto-collab-btn-outline:focus {
-    background-color: #eef5fb;
-    border-color: #0e4a77;
-    color: #0e4a77;
-}
-
-.koto-collab-portal .koto-collab-btn-inline {
-    width: auto;
-    min-width: 160px;
-    padding: 9px 18px;
-}
-
 .koto-collab-portal .koto-collab-btn-submit {
     width: auto;
     min-width: 240px;
@@ -382,11 +355,6 @@
 
 /* 既存アカウント向けログイン案内バー */
 .koto-collab-portal .koto-collab-login-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
     padding: 12px 16px;
     margin: 0 0 16px;
     border-radius: 8px;
@@ -399,6 +367,11 @@
     font-size: 0.9rem;
     font-weight: 700;
     color: #2c2520;
+    line-height: 1.6;
+}
+
+.koto-collab-portal .koto-collab-login-bar-text a {
+    color: #135e96;
 }
 
 /* ログイン中ステータスボックス */
@@ -592,8 +565,7 @@
         font-size: 1.28rem;
     }
 
-    .koto-collab-portal .koto-collab-btn-submit,
-    .koto-collab-portal .koto-collab-login-bar .koto-collab-btn-inline {
+    .koto-collab-portal .koto-collab-btn-submit {
         width: 100%;
     }
 }

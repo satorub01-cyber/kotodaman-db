@@ -26,9 +26,14 @@ get_header();
                 <span class="icon">📋</span>
                 <span class="text">未入力リスト<br><small>情報提供のご協力お願いします！</small></span>
             </a>
-            <a href="https://discord.gg/cmjGCXe6u5" class="grid-item">
-                <span class="icon">🗨️</span>
-                <span class="text">運営discord<br><small>ご協力くださる方はぜひ！</small></span>
+            <?php
+            $collab_page_url = function_exists('koto_mcp_collaborate_page_url')
+                ? koto_mcp_collaborate_page_url()
+                : home_url('/collaborate/');
+            ?>
+            <a href="<?php echo esc_url($collab_page_url); ?>" class="grid-item">
+                <span class="icon">🤝</span>
+                <span class="text">編集協力のご案内<br><small>下書き確認・倍率調査を募集中！</small></span>
             </a>
         </div>
 

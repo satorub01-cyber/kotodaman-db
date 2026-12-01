@@ -541,7 +541,12 @@ koto_compat_assert(
 );
 wp_set_current_user(0);
 
-// ショートコード出力チェック（インラインスタイル禁止 & wpautop耐性・AIガイド廃止確認）
+// ショートコード出力チェック（インラインスタイル禁止 & wpautop耐性・AIガイド廃止・ログインURL非露出確認）
+$custom_login_filter = function ($login_url, $redirect) {
+    $url = home_url('/secret-login-xyz/');
+    return $redirect !== '' ? add_query_arg('redirect_to', $redirect, $url) : $url;
+};
+add_filter('login_url', $custom_login_filter, 99, 2);
 $portal_html = do_shortcode('[koto_collaborate_portal]');
 $portal_wpautop = wpautop($portal_html);
 koto_compat_assert(
@@ -550,9 +555,21 @@ koto_compat_assert(
     && strpos($portal_html, '/mgn-blank-charas/') !== false
     && strpos($portal_html, 'koto_reg_request_mcp') === false
     && strpos($portal_html, 'koto-collab-ai-guide') === false
+    && strpos($portal_html, 'secret-login-xyz') === false
+    && strpos($portal_html, 'wp-login.php') === false
+    && strpos($portal_html, 'wp-admin') === false
     && strpos($portal_html, 'style=') === false
     && stripos($portal_html, '<style') === false,
-    'ショートコード [koto_collaborate_portal] がチェック・倍率導線付きで描画され、AIガイド・MCP申請・インラインstyleを含まない'
+    'ショートコード [koto_collaborate_portal] は未ログイン時にログインURL・wp-adminリンク・AIガイド・インラインstyleを一切露出しない'
+);
+koto_compat_assert(
+    strpos(koto_mcp_collab_get_email_login_url(), 'secret-login-xyz') !== false,
+    '登録完了メール用のログインURL取得ヘルパーは変更後ログインURLを取得できる'
+);
+remove_filter('login_url', $custom_login_filter, 99);
+koto_compat_assert(
+    koto_mcp_collab_get_email_login_url() === '',
+    'ログインURLがデフォルトの wp-login.php のままの場合はメール用ログインURLを空文字として扱う'
 );
 koto_compat_assert(
     strpos($portal_wpautop, '<p></p>') === false

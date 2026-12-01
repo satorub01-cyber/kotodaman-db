@@ -216,12 +216,80 @@ function koto_mcp_collab_submit_registration(array $input) {
 }
 
 /**
+ * 登録完了メールに記載するログインURLを取得する（サイト内HTMLには出力しない）
+ *
+ * - 本番のログインURL変更プラグインが wp_login_url() を書き換える場合はそのURLを返す
+ * - KOTO_CUSTOM_LOGIN_URL 定数が定義されている場合はそれを優先する
+ * - デフォルトの wp-login.php のままの場合は誤露出防止のため空文字を返す
+ */
+function koto_mcp_collab_get_email_login_url(string $redirect = ''): string {
+    if (defined('KOTO_CUSTOM_LOGIN_URL') && is_string(KOTO_CUSTOM_LOGIN_URL) && trim(KOTO_CUSTOM_LOGIN_URL) !== '') {
+        $custom_url = trim(KOTO_CUSTOM_LOGIN_URL);
+        return $redirect !== '' ? add_query_arg('redirect_to', $redirect, $custom_url) : $custom_url;
+    }
+
+    $login_url = wp_login_url($redirect);
+    // //要チェック 本番の登録完了メールに変更後のログインURLが記載されるか確認（wp_login_url() が wp-login.php のまま返る場合は wp-config.php 等で KOTO_CUSTOM_LOGIN_URL を定義する）
+    if (!is_string($login_url) || $login_url === '' || strpos($login_url, 'wp-login.php') !== false) {
+        return '';
+    }
+
+    return $login_url;
+}
+
+/**
+ * 認証完了後にチェッカーアカウントへ登録完了メールを送信する
+ */
+function koto_mcp_collab_send_welcome_email(string $email, string $display_name, string $username): bool {
+    if (!is_email($email)) {
+        return false;
+    }
+
+    $site_name     = get_bloginfo('name');
+    $portal_url    = koto_mcp_collab_current_url();
+    $login_url     = koto_mcp_collab_get_email_login_url($portal_url);
+    $db_editor_url = admin_url('admin.php?page=koto-acf-editor');
+    $discord_url   = 'https://discord.gg/cmjGCXe6u5';
+
+    $subject = sprintf('[%s] チェッカーアカウント登録完了のお知らせ', $site_name);
+    $login_block = $login_url !== ''
+        ? sprintf("■ ログインURL（ブックマークをおすすめします）\n%s\n\n", $login_url)
+        : '';
+
+    $message = sprintf(
+        "%s 様\n\n"
+        . "「%s」のチェッカーアカウント登録が完了しました。\n"
+        . "編集へのご協力ありがとうございます！\n\n"
+        . "■ ユーザー名\n%s\n\n"
+        . "%s"
+        . "■ 作業ページ\n"
+        . "・編集協力ページ: %s\n"
+        . "・DBエディタ（ログイン後に利用可）: %s\n\n"
+        . "※ セキュリティのため、ログインページへのリンクはサイト内に掲載しておりません。\n"
+        . "※ 本メールに記載されたログインURLは大切に保管してください。\n"
+        . "※ メールを紛失された場合は、運営Discordサーバー（%s）までお問い合わせください。\n",
+        $display_name !== '' ? $display_name : $username,
+        $site_name,
+        $username,
+        $login_block,
+        $portal_url,
+        $db_editor_url,
+        $discord_url
+    );
+
+    return (bool) wp_mail($email, $subject, $message);
+}
+
+/**
  * メール認証トークンを検証し、WordPressユーザー（checker）を作成する
  *
  * @param string $token
+ * @param array  $options [
+ *   'send_welcome_mail' => bool, // true のとき登録完了メールを送信
+ * ]
  * @return array|WP_Error
  */
-function koto_mcp_collab_verify_registration(string $token) {
+function koto_mcp_collab_verify_registration(string $token, array $options = []) {
     $token = trim($token);
     if ($token === '' || !preg_match('/^[a-f0-9]{32,128}$/i', $token)) {
         return new WP_Error('koto_reg_invalid_token', '認証トークンの形式が不正です。');
@@ -290,12 +358,19 @@ function koto_mcp_collab_verify_registration(string $token) {
     update_user_meta((int) $user_id, '_koto_email_verified', 1);
     update_user_meta((int) $user_id, '_koto_email_verified_at', current_time('mysql'));
 
+    $welcome_mail_sent = false;
+    if (!empty($options['send_welcome_mail'])) {
+        $welcome_mail_sent = koto_mcp_collab_send_welcome_email($email, $display_name, $username);
+    }
+
     return [
-        'status'   => 'verified',
-        'user_id'  => (int) $user_id,
-        'username' => $username,
-        'email'    => $email,
-        'role'     => 'checker',
+        'status'            => 'verified',
+        'user_id'           => (int) $user_id,
+        'username'          => $username,
+        'email'             => $email,
+        'display_name'      => $display_name,
+        'role'              => 'checker',
+        'welcome_mail_sent' => $welcome_mail_sent,
     ];
 }
 
@@ -318,12 +393,28 @@ add_action('template_redirect', function (): void {
     // 1. メール認証GET (?koto_reg_verify=...)
     if (isset($_GET['koto_reg_verify'])) {
         $token = sanitize_text_field(wp_unslash((string) $_GET['koto_reg_verify']));
-        $result = koto_mcp_collab_verify_registration($token);
+        $result = koto_mcp_collab_verify_registration($token, ['send_welcome_mail' => true]);
         if (is_wp_error($result)) {
             $nk = koto_mcp_collab_store_notice('error', $result->get_error_message());
         } else {
-            $msg = 'メールアドレスの認証が完了し、チェッカーアカウント（' . $result['username'] . '）を作成しました。ログインするとすぐにAI下書きのチェックや編集にご協力いただけます。';
-            $nk = koto_mcp_collab_store_notice('success', $msg, ['show_login' => true]);
+            $auto_logged_in = false;
+            $uid = (int) ($result['user_id'] ?? 0);
+            if ($uid > 0 && !is_user_logged_in()) {
+                $user_obj = get_userdata($uid);
+                if ($user_obj instanceof WP_User && $user_obj->exists()) {
+                    wp_set_current_user($uid);
+                    wp_set_auth_cookie($uid, false, is_ssl());
+                    do_action('wp_login', $user_obj->user_login, $user_obj);
+                    $auto_logged_in = true;
+                }
+            }
+
+            if ($auto_logged_in) {
+                $msg = 'メールアドレスの認証が完了し、チェッカーアカウント（' . $result['username'] . '）を作成してログインしました。登録完了メールをお送りしましたので、次回以降のログインにお役立てください。';
+            } else {
+                $msg = 'メールアドレスの認証が完了し、チェッカーアカウント（' . $result['username'] . '）を作成しました。登録完了メールをお送りしましたので、メール内の案内からログインしてご利用ください。';
+            }
+            $nk = koto_mcp_collab_store_notice('success', $msg);
         }
         $redirect = add_query_arg('koto_reg_notice', $nk, koto_mcp_collab_current_url());
         wp_safe_redirect($redirect);
@@ -435,7 +526,6 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
         : false;
 
     $portal_url       = koto_mcp_collab_current_url();
-    $login_url        = wp_login_url($portal_url);
     $db_editor_url    = admin_url('admin.php?page=koto-acf-editor');
     $draft_list_url   = admin_url('edit.php?post_type=character&post_status=draft');
     $blank_charas_url = home_url('/mgn-blank-charas/');
@@ -465,11 +555,6 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
         <?php if ($notice): ?>
             <div class="koto-collab-notice <?php echo $notice['type'] === 'success' ? 'koto-collab-notice-success' : 'koto-collab-notice-error'; ?>">
                 <p class="koto-collab-notice-text"><?php echo esc_html($notice['message']); ?></p>
-                <?php if (!empty($notice['show_login']) && !$is_logged_in): ?>
-                    <div class="koto-collab-notice-actions">
-                        <a class="koto-collab-btn koto-collab-btn-inline" href="<?php echo esc_url($login_url); ?>">ログインして作業を始める</a>
-                    </div>
-                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -492,7 +577,6 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                             <a class="koto-collab-btn koto-collab-btn-secondary" href="<?php echo esc_url($draft_list_url); ?>">下書きキャラ一覧を見る</a>
                         <?php else: ?>
                             <a class="koto-collab-btn" href="#koto-collab-register">チェッカー登録して始める</a>
-                            <a class="koto-collab-btn koto-collab-btn-outline" href="<?php echo esc_url($login_url); ?>">すでに登録済みの方（ログイン）</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -515,7 +599,7 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
         </section>
 
         <section class="koto-collab-section" id="koto-collab-register">
-            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">2</span><span>協力者（チェッカー）アカウント登録・ログイン</span></<?php echo $section_tag; ?>>
+            <<?php echo $section_tag; ?> class="koto-collab-section-title"><span class="koto-collab-step-num">2</span><span>協力者（チェッカー）アカウント登録</span></<?php echo $section_tag; ?>>
             <?php if ($is_logged_in && $current_user): ?>
                 <div class="koto-collab-logged-in-box">
                     <p>現在 <strong><?php echo esc_html($current_user->display_name); ?></strong>（ユーザー名: <code><?php echo esc_html($current_user->user_login); ?></code>）としてログイン中です。</p>
@@ -538,10 +622,9 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                 </div>
             <?php else: ?>
                 <div class="koto-collab-login-bar">
-                    <p class="koto-collab-login-bar-text">すでにアカウントをお持ちの方はこちらからログインして作業を始められます。</p>
-                    <a class="koto-collab-btn koto-collab-btn-outline koto-collab-btn-inline" href="<?php echo esc_url($login_url); ?>">ログインする</a>
+                    <p class="koto-collab-login-bar-text">すでにチェッカー登録済みの方は、登録完了メールに記載されたログインURLからログインしてください（メールを紛失された場合は <a href="<?php echo esc_url($discord_url); ?>" target="_blank" rel="noopener noreferrer">運営Discord</a> までご連絡ください）。</p>
                 </div>
-                <p class="koto-collab-desc">下書きのチェック・公開を行うには、無料の協力者（チェッカー）アカウントが必要です。下のフォーム送信後に届く確認メール内のリンクを開くだけで登録が完了し、管理者の承認を待たずすぐにご参加いただけます。</p>
+                <p class="koto-collab-desc">下書きのチェック・公開を行うには、無料の協力者（チェッカー）アカウントが必要です。下のフォーム送信後に届く確認メール内のリンクを開くだけで登録と初回ログインが完了し、管理者の承認を待たずすぐにご参加いただけます。</p>
                 <form method="post" class="koto-collab-form" action="<?php echo esc_url($portal_url); ?>">
                     <?php wp_nonce_field('koto_collab_register', 'koto_collab_reg_nonce'); ?>
                     <input type="hidden" name="koto_reg_return_url" value="<?php echo esc_attr($portal_url); ?>">
@@ -573,6 +656,7 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                     </div>
                     <ul class="koto-collab-hint-list">
                         <li>編集できるのは「AIが作成したキャラクター下書き・記事」および「ご自身が作成した記事」に限られます（他の協力者が作成した記事の編集やサイト設定の変更は行えません）。</li>
+                        <li>セキュリティのため、サイト内にログインページへのリンクは置いておりません。認証完了時にお送りするメール内のログインURLをブックマークしてご利用ください。</li>
                         <li>ご協力への感謝として、1件以上チェックを完了していただくとログイン中はサイト内の広告が非表示になります。</li>
                     </ul>
                     <div class="koto-collab-form-actions">
@@ -588,7 +672,11 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                 <div class="koto-collab-guide-card">
                     <<?php echo $guide_tag; ?> class="koto-collab-guide-card-title">AI作成の下書きをチェック・公開する手順</<?php echo $guide_tag; ?>>
                     <ol class="koto-collab-steps">
-                        <li>ログイン後、管理画面の「<a href="<?php echo esc_url($draft_list_url); ?>">下書きキャラ一覧</a>」または「<a href="<?php echo esc_url($db_editor_url); ?>">DBエディタ</a>」を開きます。</li>
+                        <?php if ($is_logged_in): ?>
+                            <li>ログイン後、管理画面の「<a href="<?php echo esc_url($draft_list_url); ?>">下書きキャラ一覧</a>」または「<a href="<?php echo esc_url($db_editor_url); ?>">DBエディタ</a>」を開きます。</li>
+                        <?php else: ?>
+                            <li>ログイン後、管理画面の「下書きキャラ一覧」または「DBエディタ」を開きます（ログインするとこのページ上部にショートカットボタンが表示されます）。</li>
+                        <?php endif; ?>
                         <li>AIが作成した下書きを選び、ゲーム内の性能（ステータス・わざ・すごわざ・とくせい・祝福など）と入力内容に誤りや抜けがないか確認・修正します。</li>
                         <li>確認が終わったら、DBエディタ上部の「公開 / 更新」ボタンで公開する（または下書きのまま確認だけ終える場合は「確認完了にする」ボタンを押す）とチェック完了となります。</li>
                         <li>1件以上チェックを完了すると実績が記録され、ログイン中のサイト内広告が非表示になります（実績は1キャラにつき1回までカウントされます）。</li>
