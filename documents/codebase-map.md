@@ -96,14 +96,20 @@ flowchart TD
 | :--- | :--- | :--- |
 | `koto-json-reformer.php` | `_spec_json` から検索用JSON（`all_characters_search.json`）の行データ（`waza_t`, `sugo_t`, `trait1_en`/`jp`, `blessing_en`/`jp` 等）へ平坦化・正規化する関数群。 | 検索タグ正規化 `koto_normalize_trait_search_slug()` を含む |
 | `search-engine.js` | クライアントサイド検索エンジンのエントリ・オーケストレーター（イベント登録、検索実行制御、`window.KotoSearchCore` 公開）。実ロジックは `engine/` 配下の各モジュールへ分割。 | 読み込み順の正本は `engine/modules.json` |
-| `engine/*.js` | 検索エンジン分割モジュール群（`search-state.js`, `search-utils.js`, `leader-matcher.js`, `search-filter.js`, `search-sorter.js`, `search-renderer.js`, `url-sync.js`, `search-analytics.js`）。 | `modules.json` で順列管理 |
+| `engine/*.js` | 検索エンジン分割モジュール群（`search-state.js`, `search-utils.js`, `leader-matcher.js`, `search-filter.js`, `search-sorter.js`, `search-renderer.js`, `url-sync.js`, `search-analytics.js`）。 | `modules.json` で順列管理。`url-sync.js` が短縮URL双方向変換を担当 |
 | `chara-list-functions.php` | 検索結果テーブルの列定義（`koto_get_column_config()`）や、表示項目トグルチェックボックスの生成。 | 新規列追加時はここへ設定追加 |
-| `searchform-content.php` | 検索モーダルのHTMLマークアップ（属性、種族、状態異常、階層型とくせいチェックボックス等）。 | チェックボックス追加時はここ |
-| `searchform.js` / `.css` | 検索モーダルのUI制御（階層チェックボックスのTri-State連動、タブ切り替え、開閉アニメーション、他ページ検索遷移時のGA4着地マーカー保存）。 | |
+| `searchform-content.php` | 検索モーダルのHTMLマークアップ（属性、種族、状態異常、階層型とくせいチェックボックス等）。 | チェックボックス追加時はここ（`action="/character/"`） |
+| `searchform.js` / `.css` | 検索モーダルのUI制御（階層チェックボックスのTri-State連動、タブ切り替え、開閉アニメーション、短縮URL生成・他ページ検索遷移時のGA4着地マーカー保存）。 | |
 | `test-search-engine.js` | `search-engine.js` の回帰・等価性・XSS・性能検証用 Node.js テストスクリプト。 | 検索改修時に実行 |
-| `test-search-analytics.js` | GA4検索分析イベント（全25種フィルタ・フラット構造・重複抑止・ソート・`nav_landing`）の単独実行可能 Node.js テスト。 | `all_characters_search.json` 不要で実行可能 |
-| `koto-search.php` | 検索関連の初期化・スクリプト登録・Ajaxエンドポイント。 | |
+| `test-search-analytics.js` | GA4検索分析イベントおよび短縮URL・後方互換復元の単独実行可能 Node.js テスト。 | `all_characters_search.json` 不要で実行可能 |
+| `koto-search.php` | `/character/` 検索ルーティング（公開クエリ変数衝突抑止・メインクエリ軽量化）、新旧URL正規化・短縮URL構築（`koto_build_character_search_url`）、旧URL `/?post_type=character` からの301リダイレクト、SEO制御（クエリなし `index` / 検索クエリあり `noindex, follow`）。 | |
 | `koto-taxonomy-sync.php` | タクソノミーターム変更時に `_spec_json` 内の該当キーを連動更新するフック。 | |
+
+> [!NOTE]
+> **検索URL仕様（`/character/` ＋ 短縮クエリ）**:
+> * ベースURLは `/character/`（クエリなし＝`index, follow`、検索・ソートクエリあり＝`noindex, follow`）。旧 `/?post_type=character&...` は 301、タクソノミーURL（`/attribute/fire/` 等）は 302 で短縮URLへリダイレクト。
+> * 配列パラメータはカンマ区切り（`attr=fire,heaven`, `species`, `rarity`, `gimmick`, `group`, `event`, `quest`, `acq`, `axis`, `pri`, `skill`, `skill_scope`, `trait`, `trait_scope`）、AND/OR切替は `*_rel`（`attr_rel=AND` 等）、単一値は `s`, `char`, `char_mode`, `cv`, `t_res`、ソートは `sort` / `order`。
+> * リーダー検索は `l_tgt=all` / `l_attr` / `l_spe` / `l_grp`, `l_rel`, `l_hp`, `l_atk`, `l_st=burn:100,sleep`, `l_oth=crit_rate:50,exp_up`, 追加条件 `lc0=chara_num&lc0_spe=god&lc0_v=4`（`_attr` / `_spe` / `_grp` / `_tgt` / `_v` / `_txt`）へ短縮。読み取り側（`url-sync.js` / `koto-search.php` / `ogp-endpoint.php`）は旧 `tx_*`・`leader_*` 形式も後方互換で解釈する。
 
 ### ③ ACF自動入力モジュール（`lib/acf/auto-input/`）
 | ファイルパス | 責務・主要関数 | 備考 |

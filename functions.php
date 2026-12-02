@@ -75,17 +75,15 @@ add_action('wp_enqueue_scripts', function () {
         }
     }
     // --- B. 検索結果ページ (キャラ検索の場合) ---
-    elseif (is_search()) {
-        if (get_query_var('post_type') === 'character' || (isset($_GET['post_type']) && $_GET['post_type'] === 'character')) {
-            $css_path = $theme_dir . '/style-character-search.css';
-            if (file_exists($css_path)) {
-                wp_enqueue_style(
-                    'koto-search-style',
-                    $theme_uri . '/style-character-search.css',
-                    [],
-                    filemtime($css_path)
-                );
-            }
+    elseif (function_exists('koto_is_character_search_page') ? koto_is_character_search_page() : is_post_type_archive('character')) {
+        $css_path = $theme_dir . '/style-character-search.css';
+        if (file_exists($css_path)) {
+            wp_enqueue_style(
+                'koto-search-style',
+                $theme_uri . '/style-character-search.css',
+                [],
+                filemtime($css_path)
+            );
         }
     }
 });
@@ -312,7 +310,8 @@ if (!function_exists('is_ads_visible')) {
             && (function_exists('is_the_page_ads_visible') ? is_the_page_ads_visible() : true)
             && !is_attachment()
             && !is_404()
-            && !is_search();
+            && !is_search()
+            && !is_post_type_archive('character');
     }
 }
 

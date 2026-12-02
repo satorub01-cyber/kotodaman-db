@@ -194,6 +194,12 @@ function koto_ogp_is_character_search_page()
     if (is_singular()) {
         return false;
     }
+    if (function_exists('koto_is_character_search_page') && koto_is_character_search_page()) {
+        return true;
+    }
+    if (is_post_type_archive('character')) {
+        return true;
+    }
     $post_type = get_query_var('post_type');
     if (is_array($post_type)) {
         $post_type = reset($post_type);

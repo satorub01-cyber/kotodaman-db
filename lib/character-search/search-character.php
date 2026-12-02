@@ -17,7 +17,7 @@ if (!is_search() && !isset($_GET['tx_attr'])) {
 ?>
 <?php
 // Add 'is-search-page' class to body if it's a character search result page
-if (is_search() && get_query_var('post_type') === 'character') {
+if (function_exists('koto_is_character_search_page') ? koto_is_character_search_page() : is_post_type_archive('character')) {
     add_filter('body_class', function($classes) {
         return array_merge($classes, ['is-search-page']);
     });
