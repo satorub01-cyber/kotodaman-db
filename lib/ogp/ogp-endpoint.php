@@ -320,6 +320,13 @@ function koto_ogp_get_top_page_characters($source = 'default')
  */
 function koto_ogp_extract_allowed_search_query_params(array $raw_get)
 {
+    if (function_exists('koto_normalize_search_query_params')) {
+        $clean = koto_normalize_search_query_params($raw_get);
+        unset($clean['sort_key'], $clean['sort_order']);
+        ksort($clean);
+        return $clean;
+    }
+
     $allowed_prefixes = [
         's', 'post_type', 'search_char', 'search_char_relation', 'tx_cv',
         'tx_attr', 'tx_attr_relation', 'tx_attr_sub',
@@ -354,7 +361,7 @@ function koto_ogp_extract_allowed_search_query_params(array $raw_get)
         $is_allowed = in_array($key_str, $allowed_prefixes, true);
         if (!$is_allowed && preg_match('/^leader_cond_(\d+)_[a-z_]+$/', $key_str, $m)) {
             $cond_idx = (int)$m[1];
-            if ($cond_idx >= 1 && $cond_idx <= 20 && $cond_key_count < 60) {
+            if ($cond_idx >= 0 && $cond_idx <= 20 && $cond_key_count < 60) {
                 $is_allowed = true;
                 $cond_key_count++;
             }

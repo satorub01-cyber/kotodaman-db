@@ -1,16 +1,17 @@
 <!-- TODO小さくたためるようにする -->
-<form role="search" method="get" id="searchform" class="searchform js-search-form" action="<?php echo home_url('/'); ?>">
-    <input type="hidden" name="post_type" value="character" />
+<form role="search" method="get" id="searchform" class="searchform js-search-form" action="<?php echo esc_url(home_url('/character/')); ?>">
     <?php
-    $current_target = isset($_GET['string_match_target']) ? $_GET['string_match_target'] : 'OR';
+    $koto_norm_params = function_exists('koto_get_normalized_search_params') ? koto_get_normalized_search_params() : wp_unslash($_GET);
+    $current_target = isset($koto_norm_params['string_match_target']) ? $koto_norm_params['string_match_target'] : 'OR';
     $is_moji = ($current_target === 'AND');
-    $is_search_page = is_search() && get_query_var('post_type') === 'character';
+    $is_search_page = function_exists('koto_is_character_search_page') ? koto_is_character_search_page() : is_post_type_archive('character');
+    $current_s = isset($koto_norm_params['s']) && is_scalar($koto_norm_params['s']) ? (string) $koto_norm_params['s'] : get_search_query(false);
     ?>
     <div class="search-wrapper">
         <div class="search-row-top">
-            <input type="text" value="<?php echo esc_attr(get_search_query(false)); ?>" name="s" id="s" placeholder="キャラ名・グループ名・ギミック名・状態異常耐性..." class="js-freeword-search" <?php if ($is_moji) echo 'style="display:none;"'; ?> />
+            <input type="text" value="<?php echo esc_attr($current_s); ?>" name="s" id="s" placeholder="キャラ名・グループ名・ギミック名・状態異常耐性..." class="js-freeword-search" <?php if ($is_moji) echo 'style="display:none;"'; ?> />
             <input type="text" name="search_char" class="js-search-char-input"
-                value="<?php echo isset($_GET['search_char']) ? esc_attr($_GET['search_char']) : ''; ?>"
+                value="<?php echo isset($koto_norm_params['search_char']) && is_scalar($koto_norm_params['search_char']) ? esc_attr((string) $koto_norm_params['search_char']) : ''; ?>"
                 placeholder="ほしい文字を入力" <?php if (!$is_moji) echo 'style="display:none;"'; ?> />
             <button type="submit" class="submit-btn">検索</button>
         </div>
@@ -82,7 +83,7 @@
                         </div>
                         <p class="section-sub-title">副属性</p>
                         <?php
-                        echo render_ios_toggle('tx_attr_sub', isset($_GET['tx_attr_sub']) ? $_GET['tx_attr_sub'] : 'OR', '含む', '含まない', 40, false);
+                        echo render_ios_toggle('tx_attr_sub', isset($koto_norm_params['tx_attr_sub']) ? $koto_norm_params['tx_attr_sub'] : 'OR', '含む', '含まない', 40, false);
                         ?>
                         <?php if (function_exists('render_simple_checkbox_list')) render_simple_checkbox_list('attribute', 'tx_attr', true); ?>
                     </div>
@@ -148,11 +149,11 @@
                     <div class="search-section">
                         <div class="section-title">声優名</div>
                         <input type="text" name="tx_cv" class="term-tree-search"
-                            value="<?php echo isset($_GET['tx_cv']) ? esc_attr($_GET['tx_cv']) : ''; ?>"
+                            value="<?php echo isset($koto_norm_params['tx_cv']) && is_scalar($koto_norm_params['tx_cv']) ? esc_attr((string) $koto_norm_params['tx_cv']) : ''; ?>"
                             placeholder="例：石見舞菜香（苗字・名前のみも可）" />
                     </div>
                     <div class="search-divider"></div>
-                    <input type="checkbox" name="include_trait_status_resistance" value="1" <?php checked(isset($_GET['include_trait_status_resistance']) && $_GET['include_trait_status_resistance'] === '1'); ?>>
+                    <input type="checkbox" name="include_trait_status_resistance" value="1" <?php checked(isset($koto_norm_params['include_trait_status_resistance']) && (string) $koto_norm_params['include_trait_status_resistance'] === '1'); ?>>
                     <span>自由入力で個別とくせい由来の状態異常耐性も含める</span>
                 </div>
 
