@@ -315,7 +315,10 @@ function koto_normalize_search_query_params(array $raw_get)
             }
             $parts = explode(',', (string) $chunk);
             foreach ($parts as $part) {
-                $clean = $sanitize_one($part);
+                // WPの日本語タームスラッグ（%e8%a8%80...）や旧URL二重エンコードが
+                // sanitize_text_field() の %xx 除去で消えないよう先にデコードする
+                $decoded = koto_search_fully_decode($part);
+                $clean = $sanitize_one($decoded);
                 if ($clean !== '') {
                     $items[] = $clean;
                     if (count($items) >= 100) {
@@ -1068,7 +1071,7 @@ add_filter('request', 'koto_prepare_character_archive_request', 5);
  */
 function koto_optimize_character_archive_query($query)
 {
-    if (!is_admin() && $query->is_main_query() && $query->is_post_type_archive('character')) {
+    if (!is_admin() && $query->is_main_query() && $query->is_post_type_archive('character') && !$query->is_feed()) {
         $query->set('posts_per_page', 1);
         $query->set('no_found_rows', true);
         $query->set('update_post_meta_cache', false);
@@ -1079,45 +1082,18 @@ add_action('pre_get_posts', 'koto_optimize_character_archive_query');
 
 /**
  * 旧検索URL（/?post_type=character...）の 301 リダイレクト、およびタクソノミーURLからの 302 リダイレクト。
+ * ※ WordPress標準の redirect_canonical (優先度10) より前に実行し、species/gimmick/rarity 等の
+ *    タクソノミー経由2段階リダイレクトや %5B%5D の破損を防ぐ。
  */
-add_action('template_redirect', 'koto_unified_search_redirect');
+add_action('template_redirect', 'koto_unified_search_redirect', 5);
 function koto_unified_search_redirect()
 {
     if (is_admin() || is_feed() || !empty($_GET['koto_ogp']) || !empty($_GET['rest_route'])) {
         return;
     }
 
-    // 1. タクソノミーアーカイブ → /character/?... (302)
-    if (is_tax() || is_category() || is_tag()) {
-        $term = get_queried_object();
-
-        $taxonomy_map = [
-            'affiliation'    => 'tx_group',
-            'attribute'      => 'tx_attr',
-            'species'        => 'tx_species',
-            'event'          => 'tx_event',
-            'gimmick'        => 'tx_gimmick',
-            'rarity'         => 'tx_rarity',
-            'available_moji' => 'search_char',
-            'suitable_quest' => 'tx_quest',
-        ];
-
-        if (!$term || !isset($term->taxonomy, $term->slug) || !isset($taxonomy_map[$term->taxonomy])) {
-            return;
-        }
-
-        $url_params = wp_unslash($_GET);
-        if ($term->taxonomy === 'available_moji') {
-            $url_params[$taxonomy_map[$term->taxonomy]] = $term->name;
-        } else {
-            $url_params[$taxonomy_map[$term->taxonomy]] = [$term->slug];
-        }
-
-        wp_safe_redirect(koto_build_character_search_url($url_params), 302);
-        exit;
-    }
-
-    // 2. 旧検索URL（/?post_type=character...）→ /character/?... (301)
+    // 1. 旧検索URL（/?post_type=character...）→ /character/?... (301)
+    // ※ タクソノミー判定より先に評価し、/?post_type=character&species=god 等も単一301で正規化する
     // ※ 下書きプレビュー（?post_type=character&p=123&preview=true 等）や個別投稿は除外
     $rel_path = koto_get_relative_request_path();
     if (
@@ -1139,6 +1115,38 @@ function koto_unified_search_redirect()
         exit;
     }
 
+    // 2. タクソノミーアーカイブ → /character/?... (302)
+    if (is_tax() || is_category() || is_tag()) {
+        $term = get_queried_object();
+
+        $taxonomy_map = [
+            'affiliation'    => ['canon' => 'tx_group',    'short' => 'group'],
+            'attribute'      => ['canon' => 'tx_attr',     'short' => 'attr'],
+            'species'        => ['canon' => 'tx_species',  'short' => 'species'],
+            'event'          => ['canon' => 'tx_event',    'short' => 'event'],
+            'gimmick'        => ['canon' => 'tx_gimmick',  'short' => 'gimmick'],
+            'rarity'         => ['canon' => 'tx_rarity',   'short' => 'rarity'],
+            'available_moji' => ['canon' => 'search_char', 'short' => 'char'],
+            'suitable_quest' => ['canon' => 'tx_quest',    'short' => 'quest'],
+        ];
+
+        if (!$term || !isset($term->taxonomy, $term->slug) || !isset($taxonomy_map[$term->taxonomy])) {
+            return;
+        }
+
+        $url_params = wp_unslash($_GET);
+        $target_map = $taxonomy_map[$term->taxonomy];
+        unset($url_params[$target_map['short']], $url_params[$target_map['canon']]);
+        if ($term->taxonomy === 'available_moji') {
+            $url_params[$target_map['canon']] = $term->name;
+        } else {
+            $url_params[$target_map['canon']] = [$term->slug];
+        }
+
+        wp_safe_redirect(koto_build_character_search_url($url_params), 302);
+        exit;
+    }
+
     // 3. /character?...（末尾スラッシュなし＋クエリ付き）または /character/page/N/ → 正規URLへ 301
     if (is_post_type_archive('character')) {
         if (($rel_path === '/character' && !empty($_GET)) || (int) get_query_var('paged') > 1) {
@@ -1154,7 +1162,7 @@ function koto_unified_search_redirect()
 add_filter('redirect_canonical', 'disable_canonical_redirect_for_koto_search', 10, 2);
 function disable_canonical_redirect_for_koto_search($redirect_url, $requested_url)
 {
-    if (strpos($requested_url, '%5B%5D=') !== false || strpos($requested_url, '[]=') !== false) {
+    if (stripos($requested_url, '%5b%5d=') !== false || strpos($requested_url, '[]=') !== false) {
         return false;
     }
     if (koto_is_character_search_page() && !empty($_GET) && koto_get_relative_request_path() === '/character/') {
@@ -1169,7 +1177,7 @@ function disable_canonical_redirect_for_koto_search($redirect_url, $requested_ur
  * - 検索・ソートクエリあり（/character/?attr=...）: noindex, follow（重複・クロールバジェット浪費防止）
  */
 add_filter('wp_robots', function ($robots) {
-    if (!koto_is_character_search_page()) {
+    if (!get_option('blog_public') || !koto_is_character_search_page()) {
         return $robots;
     }
     $robots = is_array($robots) ? $robots : [];
