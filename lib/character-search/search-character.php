@@ -240,6 +240,15 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const checkboxes = Array.from(document.querySelectorAll('.col-toggle'));
         const storageKey = 'koto_column_settings';
         const panelStorageKey = 'koto_column_panel_open';
+        const suppressedAutoCols = new Set();
+
+        window.isAutoColumnSuppressed = (targetClass) => Boolean(targetClass && suppressedAutoCols.has(targetClass));
+
+        const refreshDynamicColumns = () => {
+            if (window.KotoSearchEngine && window.KotoSearchEngine.renderer && typeof window.KotoSearchEngine.renderer.updateDynamicColumns === 'function') {
+                window.KotoSearchEngine.renderer.updateDynamicColumns();
+            }
+        };
 
         const safeStorageGet = (key) => {
             try {
@@ -368,12 +377,14 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         // 初期設定に戻す
         if (resetBtn) {
             resetBtn.addEventListener('click', function() {
+                suppressedAutoCols.clear();
                 checkboxes.forEach(cb => {
                     const defaultShow = cb.dataset.defaultShow === '1';
                     cb.checked = defaultShow;
                     toggleColumn(cb.dataset.target, defaultShow);
                 });
                 safeStorageRemove(storageKey);
+                refreshDynamicColumns();
                 syncColumnChipStates();
 
                 if (typeof window.sendGA4ColumnToggleEvent === 'function') {
@@ -391,15 +402,47 @@ $json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         // イベントリスナー登録
         checkboxes.forEach(cb => {
             cb.addEventListener('change', function() {
-                toggleColumn(this.dataset.target, this.checked);
-                saveSettings();
-                syncColumnChipStates();
+                const targetClass = this.dataset.target || '';
+                const chip = this.closest('.col-toggle-chip');
+                const wasAutoVisible = Boolean(chip && chip.classList.contains('is-auto-visible'));
+                const wasAutoActive = Boolean(table && targetClass && table.classList.contains('active-' + targetClass));
+                let action = this.checked ? 'show' : 'hide';
+
+                if (wasAutoVisible && this.checked) {
+                    // 自動表示中（手動OFF）のチップを押した場合は非表示（ページ滞在中の自動表示を抑止）
+                    this.checked = false;
+                    action = 'hide';
+                    if (targetClass) {
+                        suppressedAutoCols.add(targetClass);
+                        if (table) table.classList.remove('active-' + targetClass);
+                    }
+                    toggleColumn(targetClass, false);
+                    syncColumnChipStates();
+                } else if (!this.checked) {
+                    // 手動ON → 非表示（検索連動中であれば自動表示も抑止して確実に隠す）
+                    if (targetClass && wasAutoActive) {
+                        suppressedAutoCols.add(targetClass);
+                        if (table) table.classList.remove('active-' + targetClass);
+                    }
+                    toggleColumn(targetClass, false);
+                    saveSettings();
+                    syncColumnChipStates();
+                } else {
+                    // 非表示 → 手動ON（抑止を解除し、現在の検索連動状態も同期）
+                    if (targetClass) {
+                        suppressedAutoCols.delete(targetClass);
+                    }
+                    toggleColumn(targetClass, true);
+                    saveSettings();
+                    refreshDynamicColumns();
+                    syncColumnChipStates();
+                }
 
                 if (typeof window.sendGA4ColumnToggleEvent === 'function') {
                     window.sendGA4ColumnToggleEvent({
-                        columnKey: this.dataset.colKey || this.dataset.target || '',
+                        columnKey: this.dataset.colKey || targetClass,
                         columnCategory: this.dataset.colCategory || 'basic',
-                        action: this.checked ? 'show' : 'hide',
+                        action: action,
                         isDefaultVisible: this.dataset.defaultShow === '1',
                         visibleColumnCount: getManualVisibleCount()
                     });
