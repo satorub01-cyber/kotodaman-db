@@ -41,6 +41,7 @@ description: リポジトリ内の全ドキュメントの入口。必要な資�
 | [codebase-map.md](codebase-map.md) | `map` | `stable` | テーマ全体のアーキテクチャ、ファイル責務一覧、機能追加時の変更連動チェックリスト、ドキュメント整理方針。 |
 | [spec.md](spec.md) | `spec` | `draft` | `_spec_json` スキーマ、`all_characters_search.json` の trait 検索 canonical slug 定義、火力計算・解析関数仕様メモ。 |
 | [blessing-token-guide.md](blessing-token-guide.md) | `guide` | `stable` | 祝福・EX祝福トークンレジストリの構造定義、`label` 仕様、ギミック耐性トークン一覧および新規追加手順。 |
+| [design-guidelines.md](design-guidelines.md) | `guide` | `stable` | 公開ページ・管理ツールの配色、DOM構成、見出し・カード・フォームの標準コンポーネント、レスポンシブ規約、AIっぽいデザイン回避チェックリスト。 |
 | [search-analytics-guide.md](search-analytics-guide.md) | `guide` | `stable` | `character_search` キーイベント・サブイベント仕様、GA4カスタム定義手順、および目的別探索レポート作成レシピ。 |
 | [local-dev.md](local-dev.md) | `guide` | `stable` | DevContainer を用いたローカル WordPress・MariaDB・Xdebug・ヘッドレス Chrome 環境の構築と運用手順。 |
 | [security-issues.md](security-issues.md) | `note` | `stable` | テーマ全体の外部入力・CSRF・認可・XSS・SSRF/DoS 監査結果、修正済み項目、および要検討イシュー一覧。 |
