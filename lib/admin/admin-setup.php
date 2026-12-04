@@ -714,3 +714,268 @@ function koto_notify_admins_on_checker_character_publish($new_status, $old_statu
 }
 add_action('transition_post_status', 'koto_notify_admins_on_checker_character_publish', 20, 3);
 
+/**
+ * 11. 配信者モード（サイト表示時の上部バー・管理画面サイドバーの表示制限）
+ */
+
+/**
+ * 指定ユーザー（省略時は現在のユーザー）が配信者モードを切り替えられるか判定する。
+ *
+ * @param int|WP_User|null $user ユーザーID、WP_User、または null（現在ユーザー）。
+ * @return bool
+ */
+function koto_user_can_toggle_streamer_mode($user = null)
+{
+    if ($user === null) {
+        if (!is_user_logged_in()) {
+            return false;
+        }
+        $user = wp_get_current_user();
+    } elseif (is_numeric($user)) {
+        $user = get_userdata((int) $user);
+    }
+
+    if (!$user instanceof WP_User || !$user->exists()) {
+        return false;
+    }
+
+    return user_can($user, 'read');
+}
+
+/**
+ * 指定ユーザー（省略時は現在のユーザー）で配信者モードが有効か判定する。
+ *
+ * @param int|null $user_id ユーザーID（省略時は現在ユーザー）。
+ * @return bool
+ */
+function koto_is_streamer_mode($user_id = null)
+{
+    if ($user_id === null) {
+        if (!is_user_logged_in()) {
+            return false;
+        }
+        $user_id = get_current_user_id();
+    } else {
+        $user_id = (int) $user_id;
+    }
+
+    if ($user_id <= 0) {
+        return false;
+    }
+
+    return get_user_meta($user_id, '_koto_streamer_mode', true) === '1';
+}
+
+/**
+ * ダッシュボードに「配信者モード」切り替えウィジェットを登録する。
+ *
+ * @return void
+ */
+function koto_register_streamer_mode_dashboard_widget()
+{
+    if (!koto_user_can_toggle_streamer_mode()) {
+        return;
+    }
+
+    wp_add_dashboard_widget(
+        'koto_streamer_mode_widget',
+        '配信者モード',
+        'koto_render_streamer_mode_dashboard_widget'
+    );
+}
+add_action('wp_dashboard_setup', 'koto_register_streamer_mode_dashboard_widget');
+
+/**
+ * 配信者モード有効時、ダッシュボードのウィジェットを「配信者モード」のみに制限する。
+ *
+ * @return void
+ */
+function koto_filter_streamer_mode_dashboard_widgets()
+{
+    if (!is_admin() || !koto_is_streamer_mode()) {
+        return;
+    }
+
+    remove_action('welcome_panel', 'wp_welcome_panel');
+
+    global $wp_meta_boxes;
+    if (!isset($wp_meta_boxes['dashboard']) || !is_array($wp_meta_boxes['dashboard'])) {
+        return;
+    }
+
+    foreach ($wp_meta_boxes['dashboard'] as $context => $priorities) {
+        if (!is_array($priorities)) {
+            continue;
+        }
+        foreach ($priorities as $priority => $boxes) {
+            if (!is_array($boxes)) {
+                continue;
+            }
+            foreach ($boxes as $widget_id => $box) {
+                if ($widget_id !== 'koto_streamer_mode_widget') {
+                    unset($wp_meta_boxes['dashboard'][$context][$priority][$widget_id]);
+                }
+            }
+        }
+    }
+}
+add_action('wp_dashboard_setup', 'koto_filter_streamer_mode_dashboard_widgets', 9999);
+
+/**
+ * ダッシュボードの「配信者モード」ウィジェットを描画する。
+ *
+ * @return void
+ */
+function koto_render_streamer_mode_dashboard_widget()
+{
+    $is_enabled = koto_is_streamer_mode();
+    $next_value = $is_enabled ? '0' : '1';
+    $status_label = $is_enabled ? 'ON' : 'OFF';
+    $status_class = $is_enabled ? 'is-on' : 'is-off';
+    $button_label = $is_enabled ? '配信者モードをOFFにする' : '配信者モードをONにする';
+    $button_class = $is_enabled ? 'button button-secondary' : 'button button-primary';
+
+    echo '<div class="koto-streamer-mode-widget">';
+    echo '<p class="koto-streamer-mode-status-row">';
+    echo '現在の状態: <span class="koto-streamer-mode-badge ' . esc_attr($status_class) . '">' . esc_html($status_label) . '</span>';
+    echo '</p>';
+    echo '<p class="description">ONにすると、サイト表示時の上部バーは「コトダマンDB」のダッシュボードリンクのみ、管理画面のサイドバーは「ダッシュボード」と「DBエディタ」のみ、ダッシュボードは本ウィジェットのみを表示します。</p>';
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="koto-streamer-mode-form">';
+    echo '<input type="hidden" name="action" value="koto_toggle_streamer_mode">';
+    echo '<input type="hidden" name="streamer_mode" value="' . esc_attr($next_value) . '">';
+    wp_nonce_field('koto_streamer_mode_nonce', '_koto_streamer_mode_nonce');
+    echo '<button type="submit" class="' . esc_attr($button_class) . '">' . esc_html($button_label) . '</button>';
+    echo '</form>';
+    echo '</div>';
+}
+
+/**
+ * 配信者モードON/OFF切り替え処理（admin-post.php POST 専用）。
+ *
+ * @return void
+ */
+function koto_handle_toggle_streamer_mode()
+{
+    if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
+        wp_die('不正なリクエストメソッドです。', 'method_not_allowed', ['response' => 405]);
+    }
+
+    if (!koto_user_can_toggle_streamer_mode()) {
+        wp_die('この操作を行う権限がありません。', 'permission_denied', ['response' => 403]);
+    }
+
+    $nonce = isset($_POST['_koto_streamer_mode_nonce'])
+        ? sanitize_text_field(wp_unslash((string) $_POST['_koto_streamer_mode_nonce']))
+        : '';
+    if ($nonce === '' || !wp_verify_nonce($nonce, 'koto_streamer_mode_nonce')) {
+        wp_die('セキュリティエラーが発生しました。', 'invalid_nonce', ['response' => 403]);
+    }
+
+    $raw_mode = isset($_POST['streamer_mode'])
+        ? sanitize_text_field(wp_unslash((string) $_POST['streamer_mode']))
+        : '0';
+    $next_mode = ($raw_mode === '1') ? '1' : '0';
+
+    $user_id = get_current_user_id();
+    if ($user_id > 0) {
+        update_user_meta($user_id, '_koto_streamer_mode', $next_mode);
+    }
+
+    wp_safe_redirect(admin_url('index.php'));
+    exit;
+}
+add_action('admin_post_koto_toggle_streamer_mode', 'koto_handle_toggle_streamer_mode');
+
+/**
+ * 配信者モード有効時、サイト表示時の上部バーを「コトダマンDB」ダッシュボードリンクのみに制限する。
+ *
+ * @param WP_Admin_Bar $wp_admin_bar 管理バーインスタンス。
+ * @return void
+ */
+function koto_filter_streamer_mode_admin_bar($wp_admin_bar)
+{
+    if (is_admin() || !is_admin_bar_showing() || !koto_is_streamer_mode()) {
+        return;
+    }
+
+    if (!$wp_admin_bar instanceof WP_Admin_Bar) {
+        return;
+    }
+
+    $nodes = $wp_admin_bar->get_nodes();
+    if (is_array($nodes)) {
+        foreach ($nodes as $node) {
+            if (isset($node->id)) {
+                $wp_admin_bar->remove_node($node->id);
+            }
+        }
+    }
+
+    $wp_admin_bar->add_node([
+        'id'    => 'koto-streamer-dashboard',
+        'title' => '<span class="ab-icon dashicons dashicons-dashboard"></span><span class="ab-label">コトダマンDB</span>',
+        'href'  => admin_url(),
+    ]);
+}
+add_action('admin_bar_menu', 'koto_filter_streamer_mode_admin_bar', 9999);
+
+/**
+ * 配信者モード有効時のフロントエンド上部バー用CSSを読み込む。
+ *
+ * @return void
+ */
+function koto_enqueue_streamer_mode_admin_bar_style()
+{
+    if (is_admin() || !is_admin_bar_showing() || !koto_is_streamer_mode()) {
+        return;
+    }
+
+    $theme_dir = get_stylesheet_directory();
+    $theme_uri = get_stylesheet_directory_uri();
+    $css_rel = '/lib/admin/admin-bar-streamer.css';
+    $css_path = $theme_dir . $css_rel;
+
+    if (file_exists($css_path)) {
+        wp_enqueue_style(
+            'koto-streamer-admin-bar-style',
+            $theme_uri . $css_rel,
+            ['admin-bar'],
+            filemtime($css_path)
+        );
+    }
+}
+add_action('wp_enqueue_scripts', 'koto_enqueue_streamer_mode_admin_bar_style', 100);
+
+/**
+ * 配信者モード有効時、管理画面のサイドバーを「ダッシュボード」と「DBエディタ」のみに制限する。
+ *
+ * @return void
+ */
+function koto_filter_streamer_mode_admin_menu()
+{
+    if (!is_admin() || !koto_is_streamer_mode()) {
+        return;
+    }
+
+    global $menu;
+    if (!is_array($menu)) {
+        return;
+    }
+
+    $allowed_menu_slugs = ['index.php', 'koto-acf-editor'];
+
+    foreach ($menu as $item) {
+        if (!is_array($item) || !isset($item[2])) {
+            continue;
+        }
+        $slug = (string) $item[2];
+        if (!in_array($slug, $allowed_menu_slugs, true)) {
+            remove_menu_page($slug);
+        }
+    }
+
+    remove_submenu_page('index.php', 'update-core.php');
+}
+add_action('admin_menu', 'koto_filter_streamer_mode_admin_menu', 9999);
+
+

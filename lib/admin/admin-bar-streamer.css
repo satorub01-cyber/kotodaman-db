@@ -1,0 +1,17 @@
+/* =================================================================
+ * 配信者モード用 サイト表示時アドミンバースタイル
+ * ================================================================= */
+
+#wpadminbar #wp-admin-bar-koto-streamer-dashboard .ab-icon {
+    top: 2px;
+}
+
+@media screen and (max-width: 782px) {
+    #wpadminbar #wp-admin-bar-koto-streamer-dashboard {
+        display: block !important;
+    }
+
+    #wpadminbar #wp-admin-bar-koto-streamer-dashboard .ab-label {
+        display: inline !important;
+    }
+}

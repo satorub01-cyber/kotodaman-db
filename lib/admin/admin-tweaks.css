@@ -137,3 +137,38 @@
     #wpadminbar { position: fixed; top: 0; width: 100%; z-index: 99999; }
     html { margin-top: 46px !important; }
 }
+
+/* --- 配信者モード ダッシュボードウィジェット --- */
+.koto-streamer-mode-widget .koto-streamer-mode-status-row {
+    margin: 0 0 8px;
+    font-weight: 600;
+}
+
+.koto-streamer-mode-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    vertical-align: middle;
+}
+
+.koto-streamer-mode-badge.is-on {
+    background-color: #d97218;
+    color: #ffffff;
+}
+
+.koto-streamer-mode-badge.is-off {
+    background-color: #dcdcde;
+    color: #2c3338;
+}
+
+.koto-streamer-mode-widget .description {
+    margin: 0 0 12px;
+}
+
+.koto-streamer-mode-form {
+    margin: 0;
+}
+
