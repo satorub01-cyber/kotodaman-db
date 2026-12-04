@@ -1,28 +1,37 @@
 /* コトダマンDB 編集協力募集・チェッカーアカウント登録・チェック＆倍率調査ガイド */
 
-.koto-collab-page-shell {
-    width: 100%;
-    padding: 4px 0 24px;
-    box-sizing: border-box;
+/* キャラ詳細ページと同様に #main の横幅いっぱいに広げて余白を抑える */
+body.page-template-collaboration-page .content .main,
+body.page-template-collaboration-page #main.main {
+    padding: 24px 18px 20px;
 }
 
-.koto-collab-article {
+.koto-collab-container {
+    width: 100%;
+    max-width: none;
     margin: 0;
+    padding: 0;
+    box-sizing: border-box;
 }
 
 .koto-collab-portal {
-    background-color: #f7ede3;
-    color: #2c2520;
-    border-radius: 14px;
-    padding: 28px 24px;
-    margin: 0 auto 24px;
+    background-color: #ffffff;
+    color: #333333;
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    border: 1px solid #e2d3c4;
     font-size: 15px;
     line-height: 1.7;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+}
+
+.koto-collab-portal.koto-collab-portal-template,
+.koto-collab-portal.koto-collab-portal-shortcode {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
 }
 
 .koto-collab-portal *,
@@ -31,13 +40,19 @@
     box-sizing: border-box;
 }
 
-/* Cocoon .article / .entry-content / スキン見出し・疑似要素の干渉を完全にリセット */
+/* Cocoon .article / .entry-content 見出しリセット（ショートコード経路含む） */
 .koto-collab-portal h1,
 .koto-collab-portal h2,
 .koto-collab-portal h3,
 .koto-collab-portal h4,
 .koto-collab-portal h5,
-.koto-collab-portal h6 {
+.koto-collab-portal h6,
+.article .koto-collab-portal h1,
+.article .koto-collab-portal h2,
+.article .koto-collab-portal h3,
+.article .koto-collab-portal h4,
+.article .koto-collab-portal h5,
+.article .koto-collab-portal h6 {
     background: none;
     background-color: transparent;
     border: none;
@@ -46,9 +61,9 @@
     padding: 0;
     margin: 0;
     font-weight: 700;
-    line-height: 1.35;
+    line-height: 1.38;
     letter-spacing: 0.01em;
-    color: #2c2520;
+    color: #333333;
 }
 
 .koto-collab-portal h1::before,
@@ -58,44 +73,53 @@
 .koto-collab-portal h3::before,
 .koto-collab-portal h3::after,
 .koto-collab-portal h4::before,
-.koto-collab-portal h4::after {
+.koto-collab-portal h4::after,
+.article .koto-collab-portal h1::before,
+.article .koto-collab-portal h1::after,
+.article .koto-collab-portal h2::before,
+.article .koto-collab-portal h2::after,
+.article .koto-collab-portal h3::before,
+.article .koto-collab-portal h3::after,
+.article .koto-collab-portal h4::before,
+.article .koto-collab-portal h4::after {
     content: none;
     display: none;
 }
 
-/* ヒーロー */
+/* ページ導入ヘッダー（枠の入れ子を避け、白背景上のシンプルなヘッダーとして配置） */
 .koto-collab-portal .koto-collab-hero {
-    background: linear-gradient(135deg, #ffffff 0%, #fcf6ef 100%);
-    border: 1px solid #e2d3c4;
-    border-left: 6px solid #135e96;
-    border-radius: 10px;
-    padding: 22px 24px;
-    margin: 0 0 22px;
+    background-color: #ffffff;
+    border: none;
+    border-bottom: 2px solid #c5dcf0;
+    border-radius: 0;
+    padding: 0 0 20px;
+    margin: 0 0 28px;
 }
 
 .koto-collab-portal .koto-collab-eyebrow {
     display: inline-block;
     margin: 0 0 8px;
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: 4px;
     background-color: #135e96;
     color: #ffffff;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     line-height: 1.4;
 }
 
-.koto-collab-portal .koto-collab-hero-title {
+.koto-collab-portal .koto-collab-hero-title,
+.article .koto-collab-portal .koto-collab-hero-title {
     color: #135e96;
-    font-size: 1.55rem;
+    font-size: 1.6rem;
     margin: 0 0 10px;
 }
 
 .koto-collab-portal .koto-collab-hero-lead {
     margin: 0 0 14px;
-    color: #4f463e;
-    font-size: 0.96rem;
+    color: #555555;
+    font-size: 0.95rem;
     line-height: 1.7;
 }
 
@@ -108,30 +132,36 @@
 .koto-collab-portal .koto-collab-pill {
     display: inline-flex;
     align-items: center;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background-color: #f3eae0;
-    border: 1px solid #dfcfbe;
-    color: #3a312b;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background-color: #eef5fb;
+    border: 1px solid #c5dcf0;
+    color: #135e96;
     font-size: 0.82rem;
     font-weight: 700;
     line-height: 1.4;
 }
 
 .koto-collab-portal .koto-collab-pill.is-accent {
-    background-color: #e6f0f8;
-    border-color: #b8d3e8;
-    color: #135e96;
+    background-color: #f1f8e9;
+    border-color: #c5e1a5;
+    color: #2e7d32;
+}
+
+.koto-collab-portal .koto-collab-pill:last-child {
+    background-color: #fff3e0;
+    border-color: #dddddd;
+    color: #b45309;
 }
 
 /* フラッシュ通知 */
 .koto-collab-portal .koto-collab-notice {
-    padding: 14px 18px;
+    padding: 14px 16px;
     border-radius: 8px;
-    margin: 0 0 20px;
-    border: 1px solid #b8d3e8;
+    margin: 0 0 24px;
+    border: 1px solid #c5dcf0;
     border-left: 5px solid #135e96;
-    background-color: #ffffff;
+    background-color: #f7fbff;
     font-size: 0.94rem;
     line-height: 1.6;
 }
@@ -141,9 +171,9 @@
 }
 
 .koto-collab-portal .koto-collab-notice-success {
-    border-color: #b7dfc0;
+    border-color: #c5e1a5;
     border-left-color: #2e7d32;
-    background-color: #f3faf3;
+    background-color: #f1f8e9;
     color: #1b5e20;
 }
 
@@ -154,62 +184,68 @@
     color: #8e1c1c;
 }
 
-/* セクションカード */
+/* セクション（トップページの .db-section と統一: 左ボーダー見出し、外枠なし） */
 .koto-collab-portal .koto-collab-section {
-    background-color: #ffffff;
-    border: 1px solid #e2d3c4;
-    border-radius: 12px;
-    padding: 22px 22px;
-    margin: 0 0 22px;
-    box-shadow: 0 2px 6px rgba(44, 37, 32, 0.04);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    margin: 0 0 36px;
 }
 
 .koto-collab-portal .koto-collab-section:last-child {
     margin-bottom: 0;
 }
 
-.koto-collab-portal .koto-collab-section-title {
+.koto-collab-portal .koto-collab-section-title,
+.article .koto-collab-portal .koto-collab-section-title {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 0 0 16px;
-    padding: 0 0 10px;
-    border-bottom: 2px solid #efe5db;
+    gap: 8px;
+    margin: 0 0 18px;
+    padding: 4px 0 6px 12px;
+    border-left: 6px solid #135e96;
+    border-bottom: 1px solid #eeeeee;
+    background: transparent;
     color: #135e96;
-    font-size: 1.2rem;
+    font-size: 1.3rem;
+    font-weight: 700;
 }
 
 .koto-collab-portal .koto-collab-step-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 4px;
     background-color: #135e96;
     color: #ffffff;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 700;
+    line-height: 1;
     flex-shrink: 0;
 }
 
 .koto-collab-portal .koto-collab-desc {
     margin: 0 0 14px;
     font-size: 0.93rem;
-    color: #4f463e;
-    line-height: 1.65;
+    color: #444444;
+    line-height: 1.68;
 }
 
 .koto-collab-portal .koto-collab-desc code,
 .koto-collab-portal .koto-collab-logged-in-box code {
-    background-color: #f4ece3;
+    background-color: #f4f4f4;
     color: #135e96;
     padding: 1px 6px;
     border-radius: 4px;
     font-size: 0.88em;
 }
 
-/* ステップ1: 募集カード（2列） */
+/* ステップ1: 募集カード（キャラページの .skill-card と統一した白カード） */
 .koto-collab-portal .koto-collab-cards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,14 +253,20 @@
 }
 
 .koto-collab-portal .koto-collab-card {
-    background-color: #fdf9f5;
-    border: 1px solid #e2d3c4;
-    border-radius: 10px;
+    background-color: #ffffff;
+    border: 1px solid #dddddd;
+    border-top: 3px solid #135e96;
+    border-radius: 8px;
     padding: 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 16px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+.koto-collab-portal .koto-collab-card:last-child {
+    border-top-color: #d97218;
 }
 
 .koto-collab-portal .koto-collab-card-body {
@@ -241,18 +283,18 @@
 
 .koto-collab-portal .koto-collab-card-badge {
     display: inline-block;
-    padding: 2px 10px;
-    border-radius: 999px;
-    font-size: 0.76rem;
+    padding: 3px 9px;
+    border-radius: 4px;
+    font-size: 0.75rem;
     font-weight: 700;
-    line-height: 1.45;
-    background-color: #e6f0f8;
+    line-height: 1.4;
+    background-color: #eef5fb;
     color: #135e96;
 }
 
 .koto-collab-portal .koto-collab-card-badge.is-perk {
-    background-color: #e8f5e9;
-    color: #1b5e20;
+    background-color: #f1f8e9;
+    color: #2e7d32;
 }
 
 .koto-collab-portal .koto-collab-card-badge.is-open {
@@ -260,22 +302,30 @@
     color: #b45309;
 }
 
-.koto-collab-portal .koto-collab-card-title {
-    margin: 0;
+.koto-collab-portal .koto-collab-card-title,
+.article .koto-collab-portal .koto-collab-card-title {
+    margin: 2px 0 0;
+    padding: 0;
+    border: none;
     color: #135e96;
     font-size: 1.08rem;
 }
 
+.koto-collab-portal .koto-collab-card:last-child .koto-collab-card-title,
+.article .koto-collab-portal .koto-collab-card:last-child .koto-collab-card-title {
+    color: #b45309;
+}
+
 .koto-collab-portal .koto-collab-card-text {
     margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.65;
-    color: #4f463e;
+    font-size: 0.91rem;
+    line-height: 1.68;
+    color: #555555;
 }
 
 .koto-collab-portal .koto-collab-card-sublink {
     margin: 2px 0 0;
-    font-size: 0.85rem;
+    font-size: 0.86rem;
 }
 
 .koto-collab-portal .koto-collab-card-sublink a {
@@ -301,8 +351,9 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 10px 16px;
-    border-radius: 7px;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 6px;
     border: 1px solid transparent;
     background-color: #135e96;
     color: #ffffff;
@@ -353,33 +404,36 @@
     font-size: 0.96rem;
 }
 
-/* 既存アカウント向けログイン案内バー */
-.koto-collab-portal .koto-collab-login-bar {
-    padding: 12px 16px;
-    margin: 0 0 16px;
+/* ステップ2: 登録パネル・ログイン中ステータス（.skill-card と統一した白カード） */
+.koto-collab-portal .koto-collab-register-panel,
+.koto-collab-portal .koto-collab-logged-in-box {
+    background-color: #ffffff;
+    border: 1px solid #dddddd;
+    border-top: 3px solid #135e96;
     border-radius: 8px;
-    background-color: #f4f9fd;
-    border: 1px solid #c3dced;
+    padding: 18px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+.koto-collab-portal .koto-collab-login-bar {
+    padding: 11px 14px;
+    margin: 0 0 14px;
+    border-radius: 6px;
+    background-color: #eef5fb;
+    border: 1px solid #c5dcf0;
+    border-left: 4px solid #135e96;
 }
 
 .koto-collab-portal .koto-collab-login-bar-text {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: 0.89rem;
     font-weight: 700;
-    color: #2c2520;
+    color: #333333;
     line-height: 1.6;
 }
 
 .koto-collab-portal .koto-collab-login-bar-text a {
     color: #135e96;
-}
-
-/* ログイン中ステータスボックス */
-.koto-collab-portal .koto-collab-logged-in-box {
-    background-color: #f4f9fd;
-    border: 1px solid #c3dced;
-    border-radius: 8px;
-    padding: 16px 18px;
 }
 
 .koto-collab-portal .koto-collab-logged-in-box p {
@@ -411,10 +465,14 @@
     gap: 5px;
 }
 
+.koto-collab-portal .koto-collab-form-row-full {
+    grid-column: 1 / -1;
+}
+
 .koto-collab-portal .koto-collab-form-row label {
     font-weight: 700;
     font-size: 0.88rem;
-    color: #3a312b;
+    color: #135e96;
     margin: 0;
 }
 
@@ -422,31 +480,32 @@
 .koto-collab-portal .koto-collab-form-row input[type="email"],
 .koto-collab-portal .koto-collab-form-row input[type="password"] {
     width: 100%;
+    min-height: 44px;
     padding: 10px 12px;
-    border: 1px solid #cbbba9;
+    border: 1px solid #cccccc;
     border-radius: 6px;
-    font-size: 0.94rem;
+    font-size: 0.95rem;
     line-height: 1.4;
     background-color: #ffffff;
-    color: #2c2520;
+    color: #333333;
     margin: 0;
 }
 
 .koto-collab-portal .koto-collab-form-row input:focus {
-    outline: 2px solid rgba(19, 94, 150, 0.25);
+    outline: 2px solid rgba(19, 94, 150, 0.2);
     border-color: #135e96;
 }
 
 .koto-collab-portal .koto-collab-hint-list {
-    margin: 0;
-    padding-left: 18px;
+    margin: 2px 0 0;
+    padding-left: 1.25em;
     font-size: 0.85rem;
-    color: #5b5046;
-    line-height: 1.6;
+    color: #666666;
+    line-height: 1.65;
 }
 
 .koto-collab-portal .koto-collab-hint-list li {
-    margin: 0 0 4px;
+    margin: 0 0 5px;
 }
 
 .koto-collab-portal .koto-collab-hint-list li:last-child {
@@ -477,17 +536,17 @@
 
 .koto-collab-portal .koto-collab-status-badge {
     display: inline-block;
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 0.85rem;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.84rem;
     font-weight: 700;
-    background-color: #e6f0f8;
+    background-color: #eef5fb;
     color: #135e96;
 }
 
 .koto-collab-portal .koto-collab-status-badge.is-ad-free {
-    background-color: #e8f5e9;
-    color: #1b5e20;
+    background-color: #f1f8e9;
+    color: #2e7d32;
 }
 
 .koto-collab-portal .koto-collab-status-badge.is-ads-shown {
@@ -509,32 +568,76 @@
 }
 
 .koto-collab-portal .koto-collab-guide-card {
-    background-color: #fdf9f5;
-    border: 1px solid #e2d3c4;
-    border-radius: 10px;
+    background-color: #ffffff;
+    border: 1px solid #dddddd;
+    border-top: 3px solid #135e96;
+    border-radius: 8px;
     padding: 18px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
 }
 
-.koto-collab-portal .koto-collab-guide-card-title {
+.koto-collab-portal .koto-collab-guide-card:last-child {
+    border-top-color: #d97218;
+}
+
+.koto-collab-portal .koto-collab-guide-card-title,
+.article .koto-collab-portal .koto-collab-guide-card-title {
     margin: 0 0 12px;
+    padding: 0 0 10px;
+    border: none;
+    border-bottom: 1px solid #c5dcf0;
     color: #135e96;
     font-size: 1.05rem;
 }
 
+.koto-collab-portal .koto-collab-guide-card:last-child .koto-collab-guide-card-title,
+.article .koto-collab-portal .koto-collab-guide-card:last-child .koto-collab-guide-card-title {
+    border-bottom-color: #dddddd;
+    color: #b45309;
+}
+
+/* キャラ詳細ページの (1)(2)... + dashed border と統一 */
 .koto-collab-portal .koto-collab-steps {
+    list-style: none;
+    counter-reset: koto-collab-step;
     margin: 0;
-    padding-left: 20px;
+    padding: 0;
     font-size: 0.91rem;
     line-height: 1.68;
-    color: #2c2520;
+    color: #333333;
 }
 
 .koto-collab-portal .koto-collab-steps li {
-    margin: 0 0 8px;
+    position: relative;
+    counter-increment: koto-collab-step;
+    padding: 0 0 10px 32px;
+    margin: 0 0 10px;
+    border-bottom: 1px dashed #eeeeee;
+}
+
+.koto-collab-portal .koto-collab-steps li::before {
+    content: "(" counter(koto-collab-step) ")";
+    position: absolute;
+    left: 0;
+    top: 1px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: #eef5fb;
+    color: #135e96;
+    font-size: 0.82em;
+    line-height: 1.4;
+    font-weight: 700;
+}
+
+.koto-collab-portal .koto-collab-guide-card:last-child .koto-collab-steps li::before {
+    background-color: #fff3e0;
+    color: #b45309;
 }
 
 .koto-collab-portal .koto-collab-steps li:last-child {
     margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
 }
 
 .koto-collab-portal .koto-collab-steps a {
@@ -548,24 +651,103 @@
     .koto-collab-portal .koto-collab-form-grid {
         grid-template-columns: 1fr;
     }
+
+    .koto-collab-portal .koto-collab-form-row-full {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 768px) {
+    body.page-template-collaboration-page .content .main,
+    body.page-template-collaboration-page #main.main {
+        padding: 14px 8px 20px;
+    }
+
+    .koto-collab-container {
+        padding: 0;
+    }
 }
 
 @media (max-width: 600px) {
     .koto-collab-portal {
-        padding: 16px 12px;
-        border-radius: 10px;
+        font-size: 14.5px;
     }
 
-    .koto-collab-portal .koto-collab-hero,
+    .koto-collab-portal .koto-collab-hero {
+        padding: 0 0 18px;
+        margin-bottom: 24px;
+    }
+
+    .koto-collab-portal .koto-collab-hero-title,
+    .article .koto-collab-portal .koto-collab-hero-title {
+        font-size: 1.32rem;
+    }
+
+    .koto-collab-portal .koto-collab-hero-lead {
+        font-size: 0.91rem;
+        line-height: 1.65;
+        margin-bottom: 12px;
+    }
+
+    .koto-collab-portal .koto-collab-hero-highlights {
+        gap: 6px;
+    }
+
+    .koto-collab-portal .koto-collab-pill {
+        font-size: 0.78rem;
+        padding: 4px 9px;
+    }
+
     .koto-collab-portal .koto-collab-section {
-        padding: 16px 14px;
+        margin-bottom: 28px;
     }
 
-    .koto-collab-portal .koto-collab-hero-title {
-        font-size: 1.28rem;
+    .koto-collab-portal .koto-collab-section-title,
+    .article .koto-collab-portal .koto-collab-section-title {
+        font-size: 1.12rem;
+        gap: 6px;
+        padding-left: 10px;
+        border-left-width: 5px;
+        margin-bottom: 14px;
+    }
+
+    .koto-collab-portal .koto-collab-card,
+    .koto-collab-portal .koto-collab-register-panel,
+    .koto-collab-portal .koto-collab-logged-in-box,
+    .koto-collab-portal .koto-collab-guide-card {
+        padding: 14px 12px;
+    }
+
+    .koto-collab-portal .koto-collab-login-bar {
+        padding: 10px 12px;
+    }
+
+    .koto-collab-portal .koto-collab-card-title,
+    .article .koto-collab-portal .koto-collab-card-title,
+    .koto-collab-portal .koto-collab-guide-card-title,
+    .article .koto-collab-portal .koto-collab-guide-card-title {
+        font-size: 0.97rem;
+    }
+
+    .koto-collab-portal .koto-collab-btn {
+        font-size: 0.87rem;
+        padding: 10px 12px;
     }
 
     .koto-collab-portal .koto-collab-btn-submit {
         width: 100%;
+        min-width: 0;
+        font-size: 0.94rem;
+    }
+
+    .koto-collab-portal .koto-collab-form-row input[type="text"],
+    .koto-collab-portal .koto-collab-form-row input[type="email"],
+    .koto-collab-portal .koto-collab-form-row input[type="password"] {
+        font-size: 16px;
+    }
+
+    .koto-collab-portal .koto-collab-steps li {
+        padding-left: 30px;
+        font-size: 0.89rem;
     }
 }

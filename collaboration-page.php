@@ -16,7 +16,11 @@ if (!function_exists('koto_mcp_render_collaboration_portal')) {
 }
 
 if (function_exists('koto_mcp_collab_enqueue_assets')) {
-    koto_mcp_collab_enqueue_assets();
+    if (did_action('wp_enqueue_scripts')) {
+        koto_mcp_collab_enqueue_assets();
+    } else {
+        add_action('wp_enqueue_scripts', 'koto_mcp_collab_enqueue_assets', 99);
+    }
 }
 
 get_header();
@@ -26,22 +30,18 @@ if (function_exists('cocoon_template_part') && function_exists('is_page_breadcru
 }
 ?>
 
-<div class="koto-collab-page-shell">
+<div class="db-top-container koto-collab-container">
     <?php if (have_posts()) : ?>
         <?php while (have_posts()) : the_post(); ?>
             <?php
             $page_title = trim((string) get_the_title());
-            if (function_exists('koto_mcp_render_collaboration_portal')) :
+            if (function_exists('koto_mcp_render_collaboration_portal')) {
+                echo koto_mcp_render_collaboration_portal([
+                    'is_template' => true,
+                    'page_title'  => $page_title !== '' ? $page_title : 'コトダマンDB 編集協力のご案内',
+                ]);
+            }
             ?>
-                <article id="post-<?php the_ID(); ?>" <?php post_class('article koto-collab-article'); ?>>
-                    <?php
-                    echo koto_mcp_render_collaboration_portal([
-                        'is_template' => true,
-                        'page_title'  => $page_title !== '' ? $page_title : 'コトダマンDB 編集協力のご案内',
-                    ]);
-                    ?>
-                </article>
-            <?php endif; ?>
         <?php endwhile; ?>
     <?php endif; ?>
 </div>

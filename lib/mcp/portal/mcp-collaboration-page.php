@@ -26,10 +26,17 @@ function koto_mcp_collab_enqueue_assets(): void {
     $mcp_dir   = __DIR__;
     $css_ver   = file_exists($mcp_dir . '/mcp-collaboration.css') ? (string) filemtime($mcp_dir . '/mcp-collaboration.css') : '1.0.0';
 
+    $deps = [];
+    if (wp_style_is('cocoon-child-style', 'registered')) {
+        $deps[] = 'cocoon-child-style';
+    } elseif (wp_style_is('cocoon-style', 'registered')) {
+        $deps[] = 'cocoon-style';
+    }
+
     wp_enqueue_style(
         'koto-mcp-collaboration',
         $theme_uri . '/lib/mcp/portal/mcp-collaboration.css',
-        [],
+        $deps,
         $css_ver
     );
 }
@@ -48,7 +55,7 @@ add_action('wp_enqueue_scripts', function (): void {
             }
         }
     }
-}, 20);
+}, 99);
 
 /**
  * クライアントIPアドレス取得（レート制限用）
@@ -621,48 +628,50 @@ function koto_mcp_render_collaboration_portal(array $args = []): string {
                     </div>
                 </div>
             <?php else: ?>
-                <div class="koto-collab-login-bar">
-                    <p class="koto-collab-login-bar-text">すでにチェッカー登録済みの方は、登録完了メールに記載されたログインURLからログインしてください（メールを紛失された場合は <a href="<?php echo esc_url($discord_url); ?>" target="_blank" rel="noopener noreferrer">運営Discord</a> までご連絡ください）。</p>
+                <div class="koto-collab-register-panel">
+                    <div class="koto-collab-login-bar">
+                        <p class="koto-collab-login-bar-text">すでにチェッカー登録済みの方は、登録完了メールに記載されたログインURLからログインしてください（メールを紛失された場合は <a href="<?php echo esc_url($discord_url); ?>" target="_blank" rel="noopener noreferrer">運営Discord</a> までご連絡ください）。</p>
+                    </div>
+                    <p class="koto-collab-desc">下書きのチェック・公開を行うには、無料の協力者（チェッカー）アカウントが必要です。下のフォーム送信後に届く確認メール内のリンクを開くだけで登録と初回ログインが完了し、管理者の承認を待たずすぐにご参加いただけます。</p>
+                    <form method="post" class="koto-collab-form" action="<?php echo esc_url($portal_url); ?>">
+                        <?php wp_nonce_field('koto_collab_register', 'koto_collab_reg_nonce'); ?>
+                        <input type="hidden" name="koto_reg_return_url" value="<?php echo esc_attr($portal_url); ?>">
+                        <div class="koto-collab-form-grid">
+                            <div class="koto-collab-form-row">
+                                <label for="koto_reg_username">ユーザー名（必須・半角英数字3〜60文字）</label>
+                                <input type="text" id="koto_reg_username" name="koto_reg_username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.\-]+" autocomplete="username" placeholder="例: kotodaman_fan01">
+                            </div>
+                            <div class="koto-collab-form-row">
+                                <label for="koto_reg_email">メールアドレス（必須・認証メール送信先）</label>
+                                <input type="email" id="koto_reg_email" name="koto_reg_email" required autocomplete="email" placeholder="example@example.com">
+                            </div>
+                            <div class="koto-collab-form-row">
+                                <label for="koto_reg_password">パスワード（必須・8文字以上）</label>
+                                <input type="password" id="koto_reg_password" name="koto_reg_password" required minlength="8" autocomplete="new-password">
+                            </div>
+                            <div class="koto-collab-form-row">
+                                <label for="koto_reg_password_confirm">パスワード確認（必須）</label>
+                                <input type="password" id="koto_reg_password_confirm" name="koto_reg_password_confirm" required minlength="8" autocomplete="new-password">
+                            </div>
+                            <div class="koto-collab-form-row koto-collab-form-row-full">
+                                <label for="koto_reg_display_name">表示名（任意・未入力時はユーザー名）</label>
+                                <input type="text" id="koto_reg_display_name" name="koto_reg_display_name" maxlength="60" placeholder="例: 編集協力者">
+                            </div>
+                        </div>
+                        <div class="koto-collab-hp-field" aria-hidden="true">
+                            <label for="koto_reg_hp_url">Website</label>
+                            <input type="text" id="koto_reg_hp_url" name="website_url" value="" tabindex="-1" autocomplete="off">
+                        </div>
+                        <ul class="koto-collab-hint-list">
+                            <li>編集できるのは「AIが作成したキャラクター下書き・記事」および「ご自身が作成した記事」に限られます（他の協力者が作成した記事の編集やサイト設定の変更は行えません）。</li>
+                            <li>セキュリティのため、サイト内にログインページへのリンクは置いておりません。認証完了時にお送りするメール内のログインURLをブックマークしてご利用ください。</li>
+                            <li>ご協力への感謝として、1件以上チェックを完了していただくとログイン中はサイト内の広告が非表示になります。</li>
+                        </ul>
+                        <div class="koto-collab-form-actions">
+                            <button type="submit" name="koto_collab_reg_submit" value="1" class="koto-collab-btn koto-collab-btn-submit">確認メールを送信して登録する</button>
+                        </div>
+                    </form>
                 </div>
-                <p class="koto-collab-desc">下書きのチェック・公開を行うには、無料の協力者（チェッカー）アカウントが必要です。下のフォーム送信後に届く確認メール内のリンクを開くだけで登録と初回ログインが完了し、管理者の承認を待たずすぐにご参加いただけます。</p>
-                <form method="post" class="koto-collab-form" action="<?php echo esc_url($portal_url); ?>">
-                    <?php wp_nonce_field('koto_collab_register', 'koto_collab_reg_nonce'); ?>
-                    <input type="hidden" name="koto_reg_return_url" value="<?php echo esc_attr($portal_url); ?>">
-                    <div class="koto-collab-form-grid">
-                        <div class="koto-collab-form-row">
-                            <label for="koto_reg_username">ユーザー名（必須・半角英数字3〜60文字）</label>
-                            <input type="text" id="koto_reg_username" name="koto_reg_username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.\-]+" autocomplete="username" placeholder="例: kotodaman_fan01">
-                        </div>
-                        <div class="koto-collab-form-row">
-                            <label for="koto_reg_email">メールアドレス（必須・認証メール送信先）</label>
-                            <input type="email" id="koto_reg_email" name="koto_reg_email" required autocomplete="email" placeholder="example@example.com">
-                        </div>
-                        <div class="koto-collab-form-row">
-                            <label for="koto_reg_password">パスワード（必須・8文字以上）</label>
-                            <input type="password" id="koto_reg_password" name="koto_reg_password" required minlength="8" autocomplete="new-password">
-                        </div>
-                        <div class="koto-collab-form-row">
-                            <label for="koto_reg_password_confirm">パスワード確認（必須）</label>
-                            <input type="password" id="koto_reg_password_confirm" name="koto_reg_password_confirm" required minlength="8" autocomplete="new-password">
-                        </div>
-                        <div class="koto-collab-form-row">
-                            <label for="koto_reg_display_name">表示名（任意・未入力時はユーザー名）</label>
-                            <input type="text" id="koto_reg_display_name" name="koto_reg_display_name" maxlength="60" placeholder="例: 編集協力者">
-                        </div>
-                    </div>
-                    <div class="koto-collab-hp-field" aria-hidden="true">
-                        <label for="koto_reg_hp_url">Website</label>
-                        <input type="text" id="koto_reg_hp_url" name="website_url" value="" tabindex="-1" autocomplete="off">
-                    </div>
-                    <ul class="koto-collab-hint-list">
-                        <li>編集できるのは「AIが作成したキャラクター下書き・記事」および「ご自身が作成した記事」に限られます（他の協力者が作成した記事の編集やサイト設定の変更は行えません）。</li>
-                        <li>セキュリティのため、サイト内にログインページへのリンクは置いておりません。認証完了時にお送りするメール内のログインURLをブックマークしてご利用ください。</li>
-                        <li>ご協力への感謝として、1件以上チェックを完了していただくとログイン中はサイト内の広告が非表示になります。</li>
-                    </ul>
-                    <div class="koto-collab-form-actions">
-                        <button type="submit" name="koto_collab_reg_submit" value="1" class="koto-collab-btn koto-collab-btn-submit">確認メールを送信して登録する</button>
-                    </div>
-                </form>
             <?php endif; ?>
         </section>
 
