@@ -1220,6 +1220,8 @@ $phrase_regression_cases = [
     ['とくせい', 'トゲブロックからのダメージを防ぐ', 1],
     ['わざ', '敵単体に超絶強力な木属性攻撃。5文字以上の場合、追加で敵単体に超絶強力な闇属性攻撃。さらに6文字以上の場合、追加で敵単体に超絶強力な木属性攻撃', 3],
     ['わざ', '自身の属性に応じて闇属性の時は闇、木属性の時は木に効果が変化する。敵単体に超絶強力な闇属性攻撃', 3],
+    ['とくせい', '①バリア貫通75%', 1],
+    ['とくせい', 'バリア貫通50%', 1],
 ];
 
 foreach ($phrase_regression_cases as [$cat, $phrase, $expected_min]) {
@@ -1243,12 +1245,21 @@ $deck_crit = koto_parse_text_by_type('デッキ内のクリティカル発生率
 $self_pow = koto_parse_text_by_type('自身の文字が「び・む」の時、自身の威力が100%UP', 'とくせい', $grouped_csv, 'auto_input_blessing');
 $comb_row = koto_parse_blessing(['items' => [['type' => 'token', 'token' => 'comb_plus']]], $grouped_csv, 'auto_input_blessing');
 $gdb_row = koto_parse_blessing(['items' => [['type' => 'token', 'token' => 'group_draw_buff', 'target' => '火']]], $grouped_csv, 'auto_input_blessing');
+$pen_trait = koto_parse_text_by_type('①バリア貫通75%', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$pen_bl = koto_parse_blessing(['items' => [['type' => 'free', 'point' => 20, 'text' => 'バリア貫通75%']]], $grouped_csv, 'auto_input_blessing');
+$pen_ex = koto_parse_blessing(['items' => [['type' => 'free', 'point' => 1, 'text' => 'バリア貫通50%']]], $grouped_csv, 'auto_input_ex_blessing');
 if (
     ($self_crit[0]['target_field_group']['target_type'] ?? '') === 'self'
     && ($deck_crit[0]['target_field_group']['target_type'] ?? '') === 'all'
     && ($self_pow[0]['target_field_group']['target_type'] ?? '') === 'self'
     && ($comb_row[0]['other_traits'] ?? '') === 'combo_plus'
     && ($gdb_row[0]['draw_trait_turn'] ?? '') === '2'
+    && ($pen_trait[0]['other_traits'] ?? '') === 'penetration'
+    && ($pen_trait[0]['trait_rate'] ?? null) === 75
+    && ($pen_bl[0]['other_traits'] ?? '') === 'penetration'
+    && ($pen_bl[0]['blessing_value'] ?? '') === '75'
+    && ($pen_ex[0]['other_traits'] ?? '') === 'penetration'
+    && ($pen_ex[0]['blessing_value'] ?? '') === '50'
 ) {
     $passed_count++;
     $mcp_regression_passed++;

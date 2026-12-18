@@ -1016,6 +1016,104 @@ koto_rel_assert(
     'C3: 祝福オブジェクト内の誤配置 replace_existing が VALIDATION_FAILED (misplaced_parameter) で検出される'
 );
 
+// 5. バリア貫通（とくせい・祝福・EX祝福 + get_draft -> replace_existing 往復）
+// シナリオ1〜6で同一ユーザーの分間リクエスト上限(60回)に達するのを防ぐためテストカウンタをリセット
+delete_transient('koto_mcp_rate_' . $user_id);
+$val_pen = koto_mcp_call_tool('validate', [
+    'test_mode'      => true,
+    'character_name' => 'テストバリア貫通_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_trait1'      => '①バリア貫通75%',
+        'auto_input_blessing'    => [
+            'items' => [
+                ['type' => 'free', 'point' => 20, 'text' => 'バリア貫通75%'],
+                ['type' => 'free', 'text' => 'バリア貫通50%'],
+            ],
+        ],
+        'auto_input_ex_blessing' => [
+            'items' => [
+                ['type' => 'free', 'point' => 1, 'text' => 'バリア貫通75%'],
+            ],
+        ],
+    ],
+], $mk_req());
+koto_rel_assert(
+    !is_wp_error($val_pen)
+    && empty($val_pen['warnings'])
+    && ($val_pen['parsed_acf']['auto_input_trait1'][0]['other_traits'] ?? '') === 'penetration'
+    && ($val_pen['parsed_acf']['auto_input_trait1'][0]['trait_rate'] ?? null) === 75
+    && ($val_pen['parsed_acf']['auto_input_blessing'][0]['other_traits'] ?? '') === 'penetration'
+    && ($val_pen['parsed_acf']['auto_input_blessing'][0]['blessing_value'] ?? '') === '75'
+    && ($val_pen['parsed_acf']['auto_input_blessing'][1]['blessing_value'] ?? '') === '50'
+    && ($val_pen['parsed_acf']['auto_input_ex_blessing'][0]['other_traits'] ?? '') === 'penetration'
+    && ($val_pen['parsed_acf']['auto_input_ex_blessing'][0]['blessing_value'] ?? '') === '75',
+    'バリア貫通: validate(test_mode) でとくせい・祝福・EX祝福すべて警告なしで penetration として解析される'
+);
+
+$prev_pen = koto_mcp_call_tool('preview_draft', [
+    'character_name' => 'テストバリア貫通保存_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_trait1'      => '①バリア貫通75%',
+        'auto_input_blessing'    => [
+            'items' => [
+                ['type' => 'token', 'token' => 'hp_up'],
+                ['type' => 'free', 'point' => 20, 'text' => 'バリア貫通75%'],
+            ],
+        ],
+        'auto_input_ex_blessing' => [
+            'items' => [
+                ['type' => 'free', 'point' => 1, 'text' => 'バリア貫通75%'],
+            ],
+        ],
+    ],
+], $mk_req());
+$crt_pen = koto_mcp_call_tool('create_draft', [
+    'preview_hash'    => $prev_pen['preview_hash'] ?? '',
+    'idempotency_key' => 'koto_rel_pen_' . $suffix,
+], $mk_req());
+$id_pen = is_array($crt_pen) ? (int) ($crt_pen['post_id'] ?? 0) : 0;
+if ($id_pen > 0) {
+    $cleanup_posts[] = $id_pen;
+}
+$draft_pen = $id_pen > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_pen], $mk_req()) : null;
+koto_rel_assert(
+    is_array($draft_pen)
+    && ($draft_pen['blessing'][1]['type'] ?? '') === 'free'
+    && ($draft_pen['blessing'][1]['point'] ?? 0) === 20
+    && ($draft_pen['blessing'][1]['text'] ?? '') === 'バリア貫通75%'
+    && ($draft_pen['ex_blessing'][0]['type'] ?? '') === 'free'
+    && ($draft_pen['ex_blessing'][0]['point'] ?? 0) === 1
+    && ($draft_pen['ex_blessing'][0]['text'] ?? '') === 'バリア貫通75%',
+    'バリア貫通: create_draft後の get_draft で祝福・EX祝福ともに {"type":"free","point":...,"text":"バリア貫通75%"} で判別できる'
+);
+
+// get_draft.blessing をそのまま replace_existing=true で preview -> update しても落ちず警告ゼロで往復できる
+$prev_pen_rep = koto_mcp_call_tool('preview_draft', [
+    'post_id'          => $id_pen,
+    'replace_existing' => true,
+    'auto_input'       => [
+        'auto_input_blessing' => ['items' => $draft_pen['blessing'] ?? []],
+    ],
+], $mk_req());
+$upd_pen_rep = koto_mcp_call_tool('update_draft', [
+    'post_id'          => $id_pen,
+    'replace_existing' => true,
+    'preview_hash'     => $prev_pen_rep['preview_hash'] ?? '',
+    'idempotency_key'  => 'koto_rel_pen_rep_' . $suffix,
+], $mk_req());
+$draft_pen_after = $id_pen > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_pen], $mk_req()) : null;
+koto_rel_assert(
+    !is_wp_error($prev_pen_rep)
+    && empty($prev_pen_rep['warnings'])
+    && ($prev_pen_rep['parsed_counts']['auto_input_blessing'] ?? 0) === 2
+    && !is_wp_error($upd_pen_rep)
+    && count($draft_pen_after['blessing'] ?? []) === 2
+    && ($draft_pen_after['blessing'][1]['text'] ?? '') === 'バリア貫通75%',
+    'バリア貫通: get_draft.blessing を replace_existing=true で再投入しても警告ゼロ・件数欠落なしで往復保存できる'
+);
+
 echo "\n========================================================\n";
 echo sprintf("結果: %d passed / %d failed\n", $pass_count, $fail_count);
 echo "========================================================\n";
