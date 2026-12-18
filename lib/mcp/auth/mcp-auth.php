@@ -158,14 +158,17 @@ function koto_mcp_setup_dynamic_capabilities($user_id, $has_create_scope = false
             $allcaps['upload_files'] = true;
         }
 
-        // 自身の作成した下書きに対する編集・閲覧のみ許可（delete_post は絶対に含めない）
+        // 自身の作成した下書きに対する編集・閲覧のみ許可（delete_post / publish_posts 等は含めない）
         if (isset($cap_args[0]) && in_array($cap_args[0], ['edit_post', 'read_post'], true)) {
             $post_id = isset($cap_args[2]) ? (int) $cap_args[2] : 0;
             if ($post_id > 0) {
                 $post = get_post($post_id);
                 if ($post && (int) $post->post_author === $user_id && $post->post_status === 'draft') {
+                    $allowed_own_caps = ['edit_posts', 'read'];
                     foreach ((array) $caps as $c) {
-                        $allcaps[$c] = true;
+                        if (in_array($c, $allowed_own_caps, true)) {
+                            $allcaps[$c] = true;
+                        }
                     }
                 }
             }

@@ -119,8 +119,10 @@ function koto_mcp_extract_existing_draft_data($post_id)
         'plus_atk'           => null,
         'max_ls_hp'          => null,
         'max_ls_atk'         => null,
-        'fuku_break'         => false,
-        'get_place'          => null,
+        'fuku_break'                => false,
+        'no_lv120_flag'             => false,
+        'talent_status_auto_tf'     => false,
+        'get_place'                 => null,
         'voice_actor'        => null,
         'cv'                 => null,
         'pre_evo_name'       => null,
@@ -467,6 +469,33 @@ function koto_mcp_extract_term_name($raw_term, $taxonomy = '')
 /**
  * 既存キャラクター投稿のACFフィールドから祝福またはEX祝福のアイテム配列を抽出する。
  *
+/**
+ * HTML（属性・種族アイコン <img alt="..."> 含む）をプレーンテキストへ変換する。
+ *
+ * @param string $html HTML文字列。
+ * @return string プレーンテキスト。
+ */
+function koto_mcp_html_to_plain_text($html)
+{
+    $html = (string) $html;
+    if ($html === '') {
+        return '';
+    }
+    $text = preg_replace_callback(
+        '/<img\b[^>]*\balt=(["\'])(.*?)\1[^>]*>/iu',
+        static function ($m) {
+            return html_entity_decode((string) $m[2], ENT_QUOTES, 'UTF-8');
+        },
+        $html
+    );
+    $text = wp_strip_all_tags((string) $text);
+    $text = preg_replace('/[ \t]+/u', ' ', (string) $text);
+    return trim((string) $text);
+}
+
+/**
+ * 既存の祝福・EX祝福ループから構造化アイテム一覧を抽出する。
+ *
  * @param int $post_id 投稿ID。
  * @param bool $is_ex EX祝福かどうか（false: 通常祝福, true: EX祝福）。
  * @return array<int, array<string, mixed>> 抽出された祝福アイテム配列。
@@ -481,9 +510,7 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
     $field_name = $is_ex ? 'blessing_ex_trait_loop' : 'blessing_trait_loop';
     $fdef = function_exists('koto_get_top_level_character_acf_field') ? koto_get_top_level_character_acf_field($field_name) : null;
     $rows = ($fdef && !empty($fdef['key'])) ? get_field($fdef['key'], $post_id) : get_field($field_name, $post_id);
-    if (!is_array($rows) || empty($rows)) {
-        return [];
-    }
+    $rows = is_array($rows) ? $rows : [];
     $raw_rows = ($fdef && !empty($fdef['key'])) ? get_field($fdef['key'], $post_id, false) : get_field($field_name, $post_id, false);
     $raw_rows = is_array($raw_rows) ? array_values($raw_rows) : [];
     $gimmick_sub_key = '';
@@ -540,7 +567,7 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
             if (function_exists('get_koto_trait_text_from_row')) {
                 $temp_row = $row;
                 $temp_row['_is_blessing'] = true;
-                $ms_text = trim(wp_strip_all_tags((string) get_koto_trait_text_from_row($temp_row)));
+                $ms_text = koto_mcp_html_to_plain_text((string) get_koto_trait_text_from_row($temp_row));
             }
             $items[] = [
                 'row_index'     => (int) $row_index,
@@ -595,8 +622,11 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
                 }
             }
         } elseif ($tt === 'draw_eff' && $de === 'atk_buff') {
-            $token_key = 'group_draw_buff';
-            $label = 'グループドローバフ';
+            if ($target_type === 'group' || ($target_type === '' && $pt_pattern === 'single')) {
+                $token_key = 'group_draw_buff';
+                $label = 'グループドローバフ';
+                $target_name = koto_mcp_extract_term_name($tg['target_group'] ?? null, 'affiliation');
+            }
         } elseif ($tt === 'draw_eff' && $de === 'healing') {
             $token_key = 'first_aid';
             $label = '応急手当';
@@ -684,14 +714,26 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
         if ($text === '' && function_exists('get_koto_trait_text_from_row')) {
             $temp_row = $row;
             $temp_row['_is_blessing'] = true;
-            if (!empty($row['blessing_value'])) {
-                $temp_row['trait_rate'] = $row['blessing_value'];
-            } elseif (!empty($row['max_value'])) {
-                $temp_row['trait_rate'] = $row['max_value'];
-            } elseif (!empty($row['min_value'])) {
-                $temp_row['trait_rate'] = $row['min_value'];
+            $rate_val = '';
+            if (isset($row['blessing_value']) && $row['blessing_value'] !== '') {
+                $rate_val = (string) $row['blessing_value'];
+            } elseif (isset($row['max_value']) && $row['max_value'] !== '') {
+                $rate_val = (string) $row['max_value'];
+            } elseif (isset($row['min_value']) && $row['min_value'] !== '') {
+                $rate_val = (string) $row['min_value'];
             }
-            $gen_text = trim(wp_strip_all_tags((string) get_koto_trait_text_from_row($temp_row)));
+            if ($rate_val === '200!') {
+                $rate_val = '200〜450';
+            } elseif (strpos($rate_val, ',') !== false) {
+                $parts = array_values(array_filter(array_map('trim', explode(',', $rate_val)), 'strlen'));
+                if (count($parts) >= 2) {
+                    $rate_val = $parts[0] . '〜' . $parts[count($parts) - 1];
+                }
+            }
+            if ($rate_val !== '') {
+                $temp_row['trait_rate'] = $rate_val;
+            }
+            $gen_text = koto_mcp_html_to_plain_text((string) get_koto_trait_text_from_row($temp_row));
             if ($gen_text !== '') {
                 $text = $gen_text;
             }
@@ -732,6 +774,71 @@ function koto_mcp_extract_blessing_items($post_id, $is_ex = false)
         }
 
         $items[] = $item;
+    }
+
+    // 祝福・EX祝福由来のすごわざ条件追加（sugowaza_condition）を併せて読み戻す
+    $cond_fdef = function_exists('koto_get_top_level_character_acf_field') ? koto_get_top_level_character_acf_field('sugowaza_condition') : null;
+    $cond_rows = ($cond_fdef && !empty($cond_fdef['key'])) ? get_field($cond_fdef['key'], $post_id) : get_field('sugowaza_condition', $post_id);
+    if (is_array($cond_rows) && !empty($cond_rows)) {
+        foreach ($cond_rows as $c_row_idx => $c_row) {
+            if (!is_array($c_row)) {
+                continue;
+            }
+            $place = (string) ($c_row['get_palce'] ?? ($c_row['get_place'] ?? 'default'));
+            $matches_place = $is_ex
+                ? ($place === 'ex_blessing' || $place === 'ex-blessing')
+                : ($place === 'blessing');
+            if (!$matches_place) {
+                continue;
+            }
+            $cond_loop = is_array($c_row['sugo_cond_loop'] ?? null) ? $c_row['sugo_cond_loop'] : [];
+            $cond_parts = [];
+            $cond_items = [];
+            foreach ($cond_loop as $c_item) {
+                if (!is_array($c_item)) {
+                    continue;
+                }
+                $ctype = (string) ($c_item['sugo_cond_type'] ?? '');
+                $cval  = (string) ($c_item['sugo_cond_val'] ?? '');
+                if ($ctype === '' && $cval === '') {
+                    continue;
+                }
+                $cond_items[] = [
+                    'sugo_cond_type' => $ctype,
+                    'sugo_cond_val'  => $cval,
+                ];
+                switch ($ctype) {
+                    case 'char_count':
+                        $cond_parts[] = "{$cval}文字以上";
+                        break;
+                    case 'combo':
+                        $cond_parts[] = "{$cval}コンボ以上";
+                        break;
+                    case 'theme':
+                        $cond_parts[] = "テーマ「{$cval}」";
+                        break;
+                    case 'start_char':
+                        $cond_parts[] = "「{$cval}」から始まる";
+                        break;
+                    case 'end_char':
+                        $cond_parts[] = "「{$cval}」で終わる";
+                        break;
+                    case 'char_contain':
+                        $cond_parts[] = "「{$cval}」を含む";
+                        break;
+                }
+            }
+            $raw_pt = $c_row['need_blessing_point'] ?? '';
+            $c_point = ($raw_pt !== '' && $raw_pt !== null) ? (is_numeric($raw_pt) ? (int) $raw_pt : $raw_pt) : 20;
+            $cond_label = !empty($cond_parts) ? implode('・', $cond_parts) : '条件';
+            $items[] = [
+                'type'       => 'sugo_cond',
+                'row_index'  => (int) $c_row_idx,
+                'point'      => $c_point,
+                'conditions' => $cond_items,
+                'text'       => "自身のすごわざ発動条件に「{$cond_label}」を追加する",
+            ];
+        }
     }
 
     return $items;
@@ -1897,6 +2004,7 @@ function koto_mcp_validate_draft(&$args)
 {
     $errors = ['missing_fields' => [], 'invalid_fields' => []];
 
+    $existing_bf = [];
     if (!empty($args['post_id'])) {
         $post_id = (int) $args['post_id'];
         if (koto_mcp_is_protected_template_post($post_id)) {
@@ -1922,6 +2030,35 @@ function koto_mcp_validate_draft(&$args)
     }
 
     $fields = is_array($args['basic_fields'] ?? null) ? $args['basic_fields'] : [];
+
+    // 誤配置された replace_existing の検出（トップレベル以外に入ると無視される事故を防止）
+    $replace_msg = 'replace_existing は basic_fields や auto_input / 祝福オブジェクトの中ではなく、ツールのトップレベル引数として指定してください。';
+    if (array_key_exists('replace_existing', $fields)) {
+        $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', 'basic_fields.replace_existing', 'misplaced_parameter', $replace_msg);
+        unset($fields['replace_existing']);
+    }
+    if (is_array($args['auto_input'] ?? null)) {
+        if (array_key_exists('replace_existing', $args['auto_input'])) {
+            $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', 'auto_input.replace_existing', 'misplaced_parameter', $replace_msg);
+        }
+        foreach (['auto_input_blessing', 'auto_input_ex_blessing'] as $b_param_key) {
+            $b_param = $args['auto_input'][$b_param_key] ?? null;
+            if (is_array($b_param)) {
+                if (array_key_exists('replace_existing', $b_param)) {
+                    $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', 'auto_input.' . $b_param_key . '.replace_existing', 'misplaced_parameter', $replace_msg);
+                }
+                foreach (['items', 'rows'] as $list_key) {
+                    if (!empty($b_param[$list_key]) && is_array($b_param[$list_key])) {
+                        foreach ($b_param[$list_key] as $b_idx => $b_item) {
+                            if (is_array($b_item) && array_key_exists('replace_existing', $b_item)) {
+                                $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', sprintf('auto_input.%s.%s[%d].replace_existing', $b_param_key, $list_key, (int) $b_idx), 'misplaced_parameter', $replace_msg);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // エイリアス正規化（例: implement_date -> 実装月（わかれば実装日）, cv -> voice_actor）
     $basic_field_aliases = [
@@ -2132,8 +2269,9 @@ function koto_mcp_validate_draft(&$args)
     $GLOBALS['koto_last_auto_input_errors'] = [];
     $csv = koto_group_csv_by_type(koto_load_csv_dictionary(get_stylesheet_directory() . '/lib/ゲーム内文言ーACF-対応表.csv'));
     $mcp_context = [
-        'rarity'  => $args['basic_fields']['rarity'] ?? null,
-        'post_id' => $args['post_id'] ?? 0,
+        'rarity'       => $args['basic_fields']['rarity'] ?? null,
+        'post_id'      => $args['post_id'] ?? 0,
+        'affiliations' => $args['basic_fields']['affiliation'] ?? ($existing_bf['affiliation'] ?? []),
     ];
     $parsed = koto_build_acf_data_from_inputs($safe_auto_input, $csv, $mcp_context);
     $requested = array_filter($raw_auto_input, static function ($value, $key) {
@@ -2209,7 +2347,7 @@ function koto_mcp_validate_draft(&$args)
             }
         }
     }
-    $kotowaza_handled_error = false;
+        $kotowaza_handled_error = false;
     if (!empty($requested['auto_input_kotowaza'])) {
         $norm_koto = function_exists('koto_normalize_kotowaza_input') ? koto_normalize_kotowaza_input($raw_auto_input['auto_input_kotowaza']) : null;
         if ($norm_koto === null) {
@@ -2217,7 +2355,7 @@ function koto_mcp_validate_draft(&$args)
                 'VALIDATION_FAILED',
                 'auto_input.auto_input_kotowaza',
                 'invalid_type',
-                'auto_input.auto_input_kotowaza は 0凸〜4凸の {condition, effect} 配列（最大5件）で指定してください。'
+                'auto_input.auto_input_kotowaza は 0凸〜4凸の {condition, effect} 配列（最大5件）で指定してください（文字列は不可）。例: [{"condition":"2文字以上","effect":"敵単体に強力な火属性攻撃"}]'
             );
             $kotowaza_handled_error = true;
         } elseif (count($norm_koto) > 5) {
@@ -2290,12 +2428,38 @@ function koto_mcp_validate_draft(&$args)
             continue;
         }
         $b_meta = $GLOBALS['koto_last_blessing_parse_meta'][$input_key] ?? null;
-        if (is_array($b_meta) && !empty($b_meta['unknown_template'])) {
-            $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', 'auto_input.' . $input_key, 'unknown_blessing_template', sprintf('Unknown blessing template: %s', $b_meta['unknown_template']));
-            continue;
+        if (is_array($b_meta)) {
+            if (!empty($b_meta['unknown_template'])) {
+                $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', 'auto_input.' . $input_key, 'unknown_blessing_template', sprintf('Unknown blessing template: %s', $b_meta['unknown_template']));
+                continue;
+            }
+            if ((!empty($b_meta['unknown_tokens']) || !empty($b_meta['unparsed_items'])) && (!array_key_exists($input_key, $parsed) || empty($parsed[$input_key]))) {
+                $b_label = ($input_key === 'auto_input_ex_blessing') ? 'EX祝福' : '祝福';
+                foreach ((array) ($b_meta['unknown_tokens'] ?? []) as $ut) {
+                    $errors['invalid_fields'][] = koto_mcp_json_error(
+                        'VALIDATION_FAILED',
+                        'auto_input.' . $input_key,
+                        'unknown_blessing_token',
+                        sprintf('%s の%d番目の項目に未登録の祝福トークン「%s」が指定されています。', $b_label, (int) ($ut['index'] ?? 0), (string) ($ut['token'] ?? ''))
+                    );
+                }
+                foreach ((array) ($b_meta['unparsed_items'] ?? []) as $ui) {
+                    $errors['invalid_fields'][] = koto_mcp_json_error(
+                        'VALIDATION_FAILED',
+                        'auto_input.' . $input_key,
+                        'unparsed_text',
+                        sprintf('%s の%d番目の項目（%s）「%s」を解析できませんでした。ゲーム内表記またはテンプレート・トークンを確認してください。', $b_label, (int) ($ui['index'] ?? 0), (string) ($ui['type'] ?? 'free'), (string) ($ui['text'] ?? ''))
+                    );
+                }
+                continue;
+            }
         }
         if (!array_key_exists($input_key, $parsed) || empty($parsed[$input_key])) {
-            $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', $input_key, 'unparsed_text');
+            $sample_text = is_string($input_value) ? mb_strimwidth(trim($input_value), 0, 80, '...', 'UTF-8') : '';
+            $detail_msg = $sample_text !== ''
+                ? sprintf('%s の文言「%s」を解析できませんでした。', $input_key, $sample_text)
+                : sprintf('%s の文言を解析できませんでした。', $input_key);
+            $errors['invalid_fields'][] = koto_mcp_json_error('VALIDATION_FAILED', $input_key, 'unparsed_text', $detail_msg);
         }
     }
     // relation_patches（既存行のトークン・モードシフト/変身への後追い直接反映パイプライン）検証
@@ -2348,7 +2512,7 @@ function koto_mcp_validate_draft(&$args)
         $relation_patch_warnings,
         koto_mcp_detect_auto_input_warnings($safe_auto_input, $parsed, $csv)
     )));
-    return ['errors' => $errors, 'parsed_acf' => $parsed, 'warnings' => $warnings, 'normalized_args' => $args];
+    return ['errors' => $errors, 'parsed_acf' => $parsed, 'basic_fields' => $args['basic_fields'] ?? [], 'warnings' => $warnings, 'normalized_args' => $args];
 }
 
 function koto_mcp_content_hash($args, $parsed)

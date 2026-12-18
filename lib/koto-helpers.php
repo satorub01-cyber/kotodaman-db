@@ -139,19 +139,29 @@ function get_koto_target_label($group_data)
         elseif (!empty($group_data['target_other'])) $type = 'other';
     }
 
-    // 2. データから名前をすべて取り出してつなぐ便利関数
-    $get_names = function ($data) {
-        if (empty($data)) return '';
+    // 2. データからターム配列を正規化する便利関数（WP_Term / タームID両対応）
+    $normalize_terms = function ($data, $taxonomy = '') {
+        if (empty($data)) return [];
         if (is_object($data)) $data = [$data];
+        $items = is_array($data) ? $data : [$data];
 
-        $names = [];
-        if (is_array($data)) {
-            foreach ($data as $term) {
-                if (is_object($term) && isset($term->name)) {
-                    $names[] = $term->name;
+        $resolved = [];
+        foreach ($items as $item) {
+            if (is_object($item) && isset($item->name)) {
+                $resolved[] = $item;
+            } elseif (is_numeric($item) && (int) $item > 0 && $taxonomy !== '' && function_exists('get_term')) {
+                $t = get_term((int) $item, $taxonomy);
+                if ($t && !is_wp_error($t)) {
+                    $resolved[] = $t;
                 }
             }
         }
+        return $resolved;
+    };
+
+    $get_names = function ($data, $taxonomy = '') use ($normalize_terms) {
+        $terms = $normalize_terms($data, $taxonomy);
+        $names = array_map(fn($t) => $t->name, $terms);
         return implode('・', $names);
     };
 
@@ -163,17 +173,16 @@ function get_koto_target_label($group_data)
             return '味方全体';
 
         case 'attr':
-            $text = $get_names($group_data['target_attr']);
+            $text = $get_names($group_data['target_attr'] ?? null, 'attribute');
             return $text ? $text . '属性' : '';
 
         case 'species':
-            $text = $get_names($group_data['target_species']);
+            $text = $get_names($group_data['target_species'] ?? null, 'species');
             return $text ? $text . '種族' : '';
 
         case 'group':
-            $terms = $group_data['target_group'];
+            $terms = $normalize_terms($group_data['target_group'] ?? null, 'affiliation');
             if (empty($terms)) return '';
-            if (is_object($terms)) $terms = [$terms];
 
             // melody特例処理
             foreach ($terms as $t) {
@@ -187,9 +196,8 @@ function get_koto_target_label($group_data)
             return $text ? $text . 'の味方' : '';
 
         case 'moji':
-            $terms = $group_data['target_moji'];
+            $terms = $normalize_terms($group_data['target_moji'] ?? null, 'available_moji');
             if (empty($terms)) return '';
-            if (is_object($terms)) $terms = [$terms];
 
             $wrapped_names = array_map(fn($t) => "「{$t->name}」", $terms);
             $text = implode('・', $wrapped_names);

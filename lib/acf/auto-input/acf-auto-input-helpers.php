@@ -1381,6 +1381,8 @@ function koto_preprocess_text($text, $category = '')
 {
     // わざカテゴリの場合の句点「。」の正規化（文結合によるマッチ失敗を防ぐ）
     if ($category === 'わざ' || $category === 'waza') {
+        // 条件を伴う「。さらに」「。また、」は独立パート（\n）として条件抽出へ渡す
+        $text = preg_replace('/。(?:さらに|また(?:は)?)[、,]?(?=[^。\n]*?(?:の場合|の時|のとき))/u', "\n", $text);
         // 「。さらに」「。また、」等を効果連結（+）に変換
         $text = preg_replace('/。(?:さらに|また(?:は)?)[、,]?/u', '+', $text);
         // 残る「。」を改行（\n）に変換して文ごとのパート分割・トリムを可能にする
@@ -1446,6 +1448,26 @@ function koto_preprocess_text($text, $category = '')
     $text = trim(str_replace($ignore_texts, '', $text));
     $text = str_replace('___TEMP_COMMA_SARANI___', '、さらに', $text);
 
+    // リーダーとくせい条件の属性列挙省略表記（例:「火・水・木・光・闇が2体以上」）を「火属性・水属性・…」へ補完
+    if ($category === 'リーダーとくせい' || $category === 'leader') {
+        $text = preg_replace_callback(
+            '/((?:火|水|木|光|闇|天|冥)(?:属性)?(?:[・\|](?:火|水|木|光|闇|天|冥)(?:属性)?)*)(?=が(?:合計)?[0-9]+体)/u',
+            static function ($m) {
+                $parts = preg_split('/([・\|])/u', $m[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+                $out = '';
+                foreach ($parts as $p) {
+                    if ($p === '・' || $p === '|') {
+                        $out .= $p;
+                    } elseif ($p !== '') {
+                        $out .= (mb_substr($p, -2, null, 'UTF-8') === '属性') ? $p : ($p . '属性');
+                    }
+                }
+                return $out;
+            },
+            $text
+        );
+    }
+
     return trim($text);
 }
 
@@ -1507,7 +1529,7 @@ function koto_expand_shared_gimmick_clause($clause)
         return count($names) >= 2 ? $names : [];
     };
 
-    if (preg_match('/^(?P<names>[^、。\n×xX%％]+?)ブロック(?P<pred>(?:へのダメージ(?:を|が)?(?:超大きく|大きく|少し)?UP|から受けるダメージを(?:大きく)?軽減))$/u', $clause, $m)) {
+    if (preg_match('/^(?P<names>[^、。\n×xX%％]+?)ブロック(?P<pred>(?:へのダメージ(?:を|が)?(?:超大きく|大きく|少し)?UP|から受けるダメージを(?:大きく)?軽減|からのダメージを防ぐ))$/u', $clause, $m)) {
         $names = $split_names($m['names'], 'ブロック');
         if (!empty($names)) {
             return array_map(static function ($n) use ($m) {
@@ -1637,6 +1659,13 @@ function koto_split_compound_gimmick_clauses($text)
                 return $m['name'] . 'ブロックから受けるダメージを' . $m['prefix'];
             },
         ],
+        // 9b. ブロックダメージ防御
+        [
+            'pattern' => '/^(?P<name>[^、。\n×xX%％]+?)ブロックからのダメージを防(?:ぐ|ぎ|いで)/u',
+            'build'   => static function ($m) {
+                return $m['name'] . 'ブロックからのダメージを防ぐ';
+            },
+        ],
         // 10. マスガード
         [
             'pattern' => '/^(?P<name>[^、。\n×xX%％]+?)マスの効果を受け(?:ない|ず|ないで)/u',
@@ -1686,6 +1715,34 @@ function koto_split_compound_gimmick_clauses($text)
     }
 
     return $clauses;
+}
+
+/**
+ * 複数サブ属性の連結文字変換（「サブ属性として火属性の文字「れ」・水属性の文字「か」…を追加する」）を個別文へ分解する。
+ *
+ * @param string $text とくせい効果本文。
+ * @return array<int, string> 分解後の単一文言配列（2件未満の場合は空配列）。
+ */
+function koto_split_multi_sub_attr_moji_clauses($text)
+{
+    $trimmed = trim((string) $text);
+    if (!preg_match('/^サブ属性として(.+?)を追加する[。]?$/u', $trimmed, $outer)) {
+        return [];
+    }
+
+    $body = trim((string) $outer[1]);
+    if ($body === '' || !preg_match_all('/[^「」、。\s・][^「」、。]*?属性の文字「[^」]+」/u', $body, $matches)) {
+        return [];
+    }
+
+    $items = $matches[0];
+    if (count($items) < 2 || implode('・', $items) !== $body) {
+        return [];
+    }
+
+    return array_map(static function ($item) {
+        return 'サブ属性として' . $item . 'を追加する';
+    }, $items);
 }
 
 /**

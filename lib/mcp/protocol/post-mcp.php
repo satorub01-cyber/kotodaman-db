@@ -694,6 +694,50 @@ function koto_mcp_update_basic_fields($post_id, $basic_fields)
         }
         if ($field_name === 'available_moji_loop' && is_array($value)) {
             $value = koto_mcp_normalize_available_moji_rows($value, $default_attr_id);
+            if ($post_id > 0) {
+                $incoming_places = [];
+                foreach ($value as $inc_row) {
+                    if (is_array($inc_row)) {
+                        $pl = trim((string) ($inc_row['unlock_place'] ?? 'default'));
+                        $incoming_places[$pl !== '' ? $pl : 'default'] = true;
+                    }
+                }
+                if (empty($incoming_places)) {
+                    $incoming_places['default'] = true;
+                }
+                $existing_raw_moji = get_field($field['key'], $post_id, false);
+                $preserved_rows = [];
+                if (is_array($existing_raw_moji) && !empty($existing_raw_moji)) {
+                    $key_to_name = [];
+                    if (!empty($field['sub_fields']) && is_array($field['sub_fields'])) {
+                        foreach ($field['sub_fields'] as $sf) {
+                            if (!empty($sf['key']) && !empty($sf['name'])) {
+                                $key_to_name[$sf['key']] = $sf['name'];
+                            }
+                        }
+                    }
+                    foreach ($existing_raw_moji as $ex_row) {
+                        if (!is_array($ex_row)) {
+                            continue;
+                        }
+                        $named_row = [];
+                        foreach ($ex_row as $ek => $ev) {
+                            $name_k = $key_to_name[$ek] ?? $ek;
+                            $named_row[$name_k] = $ev;
+                        }
+                        $ex_place = trim((string) ($named_row['unlock_place'] ?? 'default'));
+                        if ($ex_place === '') {
+                            $ex_place = 'default';
+                        }
+                        if (!isset($incoming_places[$ex_place])) {
+                            $preserved_rows[] = $named_row;
+                        }
+                    }
+                }
+                if (!empty($preserved_rows)) {
+                    $value = array_merge($value, $preserved_rows);
+                }
+            }
         }
         if (!empty($field['sub_fields']) && is_array($value)) {
             $value = koto_convert_acf_rows_to_field_keys($value, $field);

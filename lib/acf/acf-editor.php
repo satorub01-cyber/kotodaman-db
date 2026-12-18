@@ -1857,3 +1857,12 @@ function koto_acf_editor_page_html()
     </div>
 <?php
 }
+
+// コトわざ OR 条件分岐（kotowaza_condition -> sugo_cond_loop: field_693fc27858641）の collapsed キーが
+// すごわざ側（field_6921a0d4af93d）を参照している不整合を補正し、自身の sugo_cond_type を表示する
+add_filter('acf/load_field/key=field_693fc27858641', function ($field) {
+    if (is_array($field)) {
+        $field['collapsed'] = 'field_693fc27858642';
+    }
+    return $field;
+});

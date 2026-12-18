@@ -166,6 +166,12 @@ function koto_mcp_approval_page()
         delete_transient('koto_mcp_static_client_err_' . get_current_user_id());
         echo '<div class="notice notice-error is-dismissible"><p>' . esc_html($client_err) . '</p></div>';
     }
+    $grant_notice = get_transient('koto_mcp_grant_notice_' . get_current_user_id());
+    if (is_array($grant_notice) && !empty($grant_notice['message'])) {
+        delete_transient('koto_mcp_grant_notice_' . get_current_user_id());
+        $notice_cls = ($grant_notice['type'] ?? 'success') === 'error' ? 'notice-error' : 'notice-success';
+        echo '<div class="notice ' . esc_attr($notice_cls) . ' is-dismissible"><p>' . esc_html((string) $grant_notice['message']) . '</p></div>';
+    }
 
     // 1. 承認待ちの申請一覧
     echo '<h2>承認待ちの申請一覧</h2>';
@@ -395,6 +401,18 @@ function koto_mcp_handle_approval_action()
             delete_user_meta($user_id, '_koto_mcp_revoked');
             koto_mcp_clear_request_meta($user_id); // 申請メタ完全消去
             koto_mcp_send_approval_email($user, $was_revoked);
+            set_transient('koto_mcp_grant_notice_' . get_current_user_id(), [
+                'type'    => 'success',
+                'message' => sprintf('ユーザー「%s」(ID: %d) に MCP 利用権限を付与しました。', $user->user_login, $user_id),
+            ], 120);
+        } else {
+            $input_label = !empty($_POST['koto_mcp_grant_user_identifier'])
+                ? sanitize_text_field(wp_unslash($_POST['koto_mcp_grant_user_identifier']))
+                : (string) $user_id;
+            set_transient('koto_mcp_grant_notice_' . get_current_user_id(), [
+                'type'    => 'error',
+                'message' => sprintf('該当するユーザーが見つかりませんでした（入力: %s）。', $input_label),
+            ], 120);
         }
         wp_safe_redirect(admin_url('users.php?page=koto-mcp-approvals'));
         exit;

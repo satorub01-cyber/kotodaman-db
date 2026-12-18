@@ -1191,6 +1191,75 @@ if (!$test_mode && $leader_mitigation_passed === count($leader_mitigation_cases)
     echo sprintf("[PASS] %-18s : %d / %d passed\n", 'リーダー軽減', $leader_mitigation_passed, count($leader_mitigation_cases));
 }
 
+// 2026-12-18 MCP投稿まわり・未解析文言・祝福対象・複数サブ属性変換の回帰テスト
+$mcp_regression_passed = 0;
+$mcp_regression_total = 0;
+
+$phrase_regression_cases = [
+    ['とくせい', 'サブ属性として火属性の文字「れ」・水属性の文字「か」・木属性の文字「て」を追加する', 3],
+    ['とくせい', '自身のクリティカル発生率が20%UP', 1],
+    ['とくせい', 'デッキ内のクリティカル発生率が20%UP', 1],
+    ['とくせい', '自身の威力が100%UP', 1],
+    ['わざ', '敵単体にHPが少ないほど威力が上昇する闇属性の8回攻撃', 1],
+    ['わざ', '敵単体にHPが少ないほど威力が上昇する闇属性攻撃', 1],
+    ['わざ', '敵単体に文字数に応じて威力が上昇し、HPが多いほど威力が上昇する光属性攻撃', 2],
+    ['わざ', '味方に被ダメージ少し増加状態を1ターン付与', 1],
+    ['わざ', '味方に被ダメージ増加状態を1ターン付与', 1],
+    ['とくせい', '攻撃を受けた場合に40%の確率でわざで反撃する', 1],
+    ['とくせい', '攻撃を受けた場合に20%の確率ですごわざで反撃する', 1],
+    ['とくせい', 'このコトダマンがターンを開始するとき、クエスト開始時からターン経過に応じて自身のATKを強化する(最大4段階)。最大に達した次のターンから効果が低下していき、このとくせいによる強化値が0になった場合再び強化し始め以降繰り返す', 1],
+    ['とくせい', '満福で「し・じ」の文字を追加する', 1],
+    ['とくせい', '自身の福に応じて文字変換が追加 満福で「か」の文字を追加する', 1],
+    ['わざ', '敵単体に木属性の2回攻撃＋敵単体に闇属性の2回攻撃', 1],
+    ['わざ', '自身の属性に応じて効果が変化する。敵単体に自身の福に応じて威力が強化される属性攻撃', 2],
+    ['わざ', 'このターン英種族に敵から受けるダメージを1回無効化するバリアを付与', 1],
+    ['リーダーとくせい', 'デッキ内に火・水・木・光・闇が各2体以上、英種族が11体以上いる場合（メイン属性のみを参照する）、英種族のHP100%・ATK140%UP・呪い耐性100%・炎上耐性100%・汚染耐性100%', 1],
+    ['とくせい', '自身ダメージ上限突破(+500000)', 1],
+    ['とくせい', 'レーザーブロックからのダメージを防ぐ', 1],
+    ['とくせい', 'バルーンブロックからのダメージを防ぐ', 1],
+    ['とくせい', 'トゲブロックからのダメージを防ぐ', 1],
+    ['わざ', '敵単体に超絶強力な木属性攻撃。5文字以上の場合、追加で敵単体に超絶強力な闇属性攻撃。さらに6文字以上の場合、追加で敵単体に超絶強力な木属性攻撃', 3],
+    ['わざ', '自身の属性に応じて闇属性の時は闇、木属性の時は木に効果が変化する。敵単体に超絶強力な闇属性攻撃', 3],
+];
+
+foreach ($phrase_regression_cases as [$cat, $phrase, $expected_min]) {
+    $total_count++;
+    $mcp_regression_total++;
+    $res = koto_parse_text_by_type($phrase, $cat, $grouped_csv, $cat === 'わざ' ? 'auto_input_sugowaza' : ($cat === 'とくせい' ? 'auto_input_trait2' : 'auto_input_leader'));
+    $actual_cnt = is_array($res) ? count($res) : 0;
+    if ($actual_cnt === $expected_min) {
+        $passed_count++;
+        $mcp_regression_passed++;
+    } else {
+        $failed_cases[] = sprintf('[2026-12-18回帰] (%s) %s (期待: %d件 / 実際: %d件)', $cat, $phrase, $expected_min, $actual_cnt);
+    }
+}
+
+// 対象(self/all)・comb_plus・draw_trait_turn の構造チェック
+$total_count++;
+$mcp_regression_total++;
+$self_crit = koto_parse_text_by_type('自身のクリティカル発生率が20%UP', 'とくせい', $grouped_csv, 'auto_input_blessing');
+$deck_crit = koto_parse_text_by_type('デッキ内のクリティカル発生率が20%UP', 'とくせい', $grouped_csv, 'auto_input_blessing');
+$self_pow = koto_parse_text_by_type('自身の文字が「び・む」の時、自身の威力が100%UP', 'とくせい', $grouped_csv, 'auto_input_blessing');
+$comb_row = koto_parse_blessing(['items' => [['type' => 'token', 'token' => 'comb_plus']]], $grouped_csv, 'auto_input_blessing');
+$gdb_row = koto_parse_blessing(['items' => [['type' => 'token', 'token' => 'group_draw_buff', 'target' => '火']]], $grouped_csv, 'auto_input_blessing');
+if (
+    ($self_crit[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($deck_crit[0]['target_field_group']['target_type'] ?? '') === 'all'
+    && ($self_pow[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($comb_row[0]['other_traits'] ?? '') === 'combo_plus'
+    && ($gdb_row[0]['draw_trait_turn'] ?? '') === '2'
+) {
+    $passed_count++;
+    $mcp_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-18回帰] 祝福対象(self/all)・comb_plus(combo_plus)・draw_trait_turn 構造チェックに失敗';
+}
+
+if (!$test_mode && $mcp_regression_passed === $mcp_regression_total) {
+    echo sprintf("[PASS] %-18s : %d / %d passed\n", '2026-12-18回帰', $mcp_regression_passed, $mcp_regression_total);
+}
+
 if (!$test_mode) {
     echo sprintf("Total: %d / %d passed (詳細なJSON出力は --test-mode を付与)\n", $passed_count, $total_count);
     if (!empty($failed_cases)) {

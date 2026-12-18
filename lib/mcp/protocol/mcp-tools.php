@@ -240,10 +240,11 @@ function koto_mcp_validate_tool_arguments($name, $arguments)
                     }
                     if ($input_val !== null && $input_val !== '' && function_exists('koto_normalize_kotowaza_input')) {
                         $norm_koto = koto_normalize_kotowaza_input($input_val);
-                        if ($norm_koto === null) {
+                        // 文字列が渡された場合は JSON-RPC -32602 ではなく koto_mcp_validate_draft() 側の詳細 VALIDATION_FAILED へ通す
+                        if ($norm_koto === null && !is_string($input_val)) {
                             return new WP_Error('INVALID_PARAMS', 'auto_input.auto_input_kotowaza must be an array of {condition, effect} objects for 0-4凸 (e.g. [{"condition":"...","effect":"..."}]).', ['field' => 'auto_input.auto_input_kotowaza', 'reason' => 'invalid_type', 'status' => 400]);
                         }
-                        if (count($norm_koto) > 5) {
+                        if (is_array($norm_koto) && count($norm_koto) > 5) {
                             return new WP_Error('INVALID_PARAMS', 'auto_input.auto_input_kotowaza exceeds maximum count (5 levels: 0凸〜4凸).', ['field' => 'auto_input.auto_input_kotowaza', 'reason' => 'above_max', 'status' => 400]);
                         }
                     }
@@ -582,6 +583,7 @@ function koto_mcp_call_tool($name, $args, $request = null)
             if ($test_mode) {
                 $resp['test_mode'] = true;
                 $resp['parsed_acf'] = $validation['parsed_acf'];
+                $resp['basic_fields'] = $validation['basic_fields'] ?? ($args['basic_fields'] ?? []);
             }
             return $resp;
         }

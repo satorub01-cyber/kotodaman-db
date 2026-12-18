@@ -147,7 +147,7 @@ function koto_get_blessing_token_registry()
             'label'                => 'グループドローバフ',
             'trait_type'           => 'draw_eff',
             'draw_eff'             => 'atk_buff',
-            'draw_triat_turn'      => '2',
+            'draw_trait_turn'      => '2',
             'rate_type'            => 'fixed',
             'pt_pattern'           => 'single',
             'need_point'           => '20',
@@ -177,7 +177,7 @@ function koto_get_blessing_token_registry()
         'comb_plus' => [
             'label'                => 'コンボ＋',
             'trait_type'           => 'other_traits',
-            'other_traits'         => 'comb_plus',
+            'other_traits'         => 'combo_plus',
             'rate_type'            => 'fixed',
             'pt_pattern'           => 'single',
             'need_point'           => '20',
@@ -947,6 +947,13 @@ function koto_resolve_blessing_affiliations($context = [], $target_id = null)
                 $term = get_term_by('name', $name, 'affiliation') ?: get_term_by('slug', $name, 'affiliation');
                 if ($term && !is_wp_error($term)) {
                     $resolved_ids[] = (int) $term->term_id;
+                    continue;
+                }
+            }
+            if (function_exists('koto_mcp_resolve_taxonomy_term_id')) {
+                $mcp_tid = (int) koto_mcp_resolve_taxonomy_term_id($name, 'affiliation');
+                if ($mcp_tid > 0) {
+                    $resolved_ids[] = $mcp_tid;
                 }
             }
         }
@@ -963,7 +970,10 @@ function koto_resolve_blessing_affiliations($context = [], $target_id = null)
             }
         }
         if (empty($resolved_ids) && function_exists('get_field')) {
-            $acf_aff = get_field('affiliation', $post_id, false);
+            $aff_field = function_exists('koto_get_top_level_character_acf_field') ? koto_get_top_level_character_acf_field('affiliation') : null;
+            $acf_aff = ($aff_field && !empty($aff_field['key']))
+                ? get_field($aff_field['key'], $post_id, false)
+                : get_field('affiliation', $post_id, false);
             if (!empty($acf_aff)) {
                 foreach ((array) $acf_aff as $aid) {
                     if ((int) $aid > 0) {
@@ -1141,8 +1151,12 @@ function koto_build_blessing_token_row($base_token, $target_id = null, $is_star5
     if (!empty($def['draw_eff'])) {
         $row['draw_eff'] = $def['draw_eff'];
     }
-    if (!empty($def['draw_triat_turn'])) {
-        $row['draw_triat_turn'] = $def['draw_triat_turn'];
+    $turn_val = $def['draw_trait_turn'] ?? ($def['draw_triat_turn'] ?? '');
+    if ($turn_val !== '') {
+        $row['draw_trait_turn'] = $turn_val;
+    }
+    if (!empty($def['other_traits'])) {
+        $row['other_traits'] = $def['other_traits'];
     }
 
     foreach ($values as $k => $v) {
@@ -1705,6 +1719,9 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
     $meta = [
         'unknown_template' => null,
         'unparsed_rows'    => [],
+        'unknown_tokens'   => [],
+        'unparsed_items'   => [],
+        'invalid_items'    => [],
         'type1_count'      => 0,
         'type2_count'      => 0,
         'warnings'         => [],
@@ -1719,7 +1736,8 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
         $is_star5 = koto_is_blessing_star5_rarity($rarity, $post_id);
         $reg = koto_get_blessing_token_registry();
 
-        foreach ($normalized['items'] as $it) {
+        foreach ($normalized['items'] as $it_idx => $it) {
+            $item_no = ((int) $it_idx) + 1;
             if (($it['type'] ?? '') === 'token') {
                 $base_token = $it['token'] ?? '';
                 $resolved_token = koto_resolve_blessing_token_key($base_token);
@@ -1782,7 +1800,8 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                     }
                     $ordered_rows[] = $row;
                 } else {
-                    $meta['warnings'][] = sprintf('未登録の祝福トークンです: %s', $base_token);
+                    $meta['unknown_tokens'][] = ['index' => $item_no, 'token' => (string) $base_token];
+                    $meta['warnings'][] = sprintf('%d番目の項目: 未登録の祝福トークンです: %s', $item_no, $base_token);
                 }
             } elseif (($it['type'] ?? '') === 'free') {
                 $point = $it['point'] ?? '';
@@ -1796,8 +1815,9 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                 if ($gimmick_tok && strpos($gimmick_tok, 'gimmick_') === 0) {
                     $norm_g_pt = koto_normalize_blessing_point_value($point);
                     if ($norm_g_pt === false) {
-                        $err_msg = sprintf('%s の「%s」の point が不正です（正の整数で指定してください）。', $input_key, $raw_text);
+                        $err_msg = sprintf('%s %d番目の「%s」の point が不正です（正の整数で指定してください）。', $input_key, $item_no, $raw_text);
                         $meta['warnings'][] = $err_msg;
+                        $meta['invalid_items'][] = ['index' => $item_no, 'reason' => 'invalid_value', 'detail' => $err_msg];
                         if (function_exists('koto_record_auto_input_message')) {
                             koto_record_auto_input_message('errors', $input_key, [['reason' => 'invalid_value', 'message' => $err_msg]]);
                         }
@@ -1819,6 +1839,8 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
                 $parsed_traits = koto_parse_trait($preprocessed, $grouped_csv, $input_key);
                 if (empty($parsed_traits)) {
                     $meta['unparsed_rows'][] = $raw_text;
+                    $meta['unparsed_items'][] = ['index' => $item_no, 'type' => 'free', 'text' => $raw_text];
+                    $meta['warnings'][] = sprintf('%d番目の項目「%s」を解析できませんでした。', $item_no, $raw_text);
                     continue;
                 }
 
@@ -1910,7 +1932,8 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
     }
 
     // 2. タイプ2: とくせい自動入力の流用＋祝福ポイント設定
-    foreach ($normalized['rows'] as $row_item) {
+    foreach ($normalized['rows'] as $row_idx => $row_item) {
+        $row_no = ((int) $row_idx) + 1;
         $point = $row_item['point'] ?? '';
         $raw_text = trim((string) ($row_item['text'] ?? ''));
         if ($raw_text === '') {
@@ -1946,6 +1969,8 @@ function koto_parse_blessing($input, $grouped_csv, $input_key = 'auto_input_bles
         $parsed_traits = koto_parse_trait($preprocessed, $grouped_csv, $input_key);
         if (empty($parsed_traits)) {
             $meta['unparsed_rows'][] = $raw_text;
+            $meta['unparsed_items'][] = ['index' => $row_no, 'type' => 'free', 'text' => $raw_text];
+            $meta['warnings'][] = sprintf('%d番目の項目「%s」を解析できませんでした。', $row_no, $raw_text);
             continue;
         }
 

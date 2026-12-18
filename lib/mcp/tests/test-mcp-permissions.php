@@ -435,6 +435,58 @@ assert_test(strpos($mail_body, 'Codex') === false, "メール本文に 'Codex' �
 assert_test(strpos($mail_body, 'お使いのAIクライアント') !== false, "メール本文に 'お使いのAIクライアント' が含まれている");
 
 // -------------------------------------------------------------
+// シナリオ 10: activeファミリー×ユーザー権限剥奪直後のデバウンスバイパス検証
+// -------------------------------------------------------------
+log_section("シナリオ 10: 承認剥奪時のデバウンス迂回拒否検証");
+
+$deb_family = wp_generate_password(32, false, false);
+$deb_issued = koto_mcp_issue_token($sub_uid, 'validate', $client_id, $deb_family);
+$deb_data = $deb_issued instanceof WP_REST_Response ? $deb_issued->get_data() : (array) $deb_issued;
+$deb_rt1 = (string) ($deb_data['refresh_token'] ?? '');
+
+$deb_req1 = new WP_REST_Request('POST', '/kotodaman/v1/oauth/token');
+$deb_req1->set_param('grant_type', 'refresh_token');
+$deb_req1->set_param('refresh_token', $deb_rt1);
+$deb_req1->set_param('client_id', $client_id);
+$deb_res1 = koto_mcp_oauth_token($deb_req1);
+assert_test($deb_res1 instanceof WP_REST_Response && $deb_res1->get_status() === 200, "1回目リフレッシュが成功し、デバウンス窓が開く");
+
+// ファミリーは active のまま _koto_mcp_approved を剥奪
+delete_user_meta($sub_uid, '_koto_mcp_approved');
+$deb_res2 = koto_mcp_oauth_token($deb_req1);
+$deb_res2_status = $deb_res2 instanceof WP_REST_Response ? $deb_res2->get_status() : 0;
+$deb_res2_data = $deb_res2 instanceof WP_REST_Response ? (array) $deb_res2->get_data() : [];
+assert_test(
+    $deb_res2_status === 400 && ($deb_res2_data['error'] ?? '') === 'invalid_grant',
+    "承認剥奪直後はデバウンス窓内であっても同一refresh_tokenの再送が invalid_grant で即座に拒否される"
+);
+update_user_meta($sub_uid, '_koto_mcp_approved', 1);
+
+// -------------------------------------------------------------
+// シナリオ 11: 自作下書き分岐の動的ケーパビリティ最小権限検証
+// -------------------------------------------------------------
+log_section("シナリオ 11: 自作下書き分岐の動的ケーパビリティ制限");
+
+$cap_filter = koto_mcp_setup_dynamic_capabilities($sub_uid, false);
+$own_post_obj = !empty($created_pid) ? get_post($created_pid) : null;
+$tested_cap_id = $own_post_obj ? (int) $own_post_obj->ID : 0;
+$cap_result = apply_filters(
+    'user_has_cap',
+    [],
+    ['edit_posts', 'read', 'publish_posts', 'delete_others_posts'],
+    ['edit_post', $sub_uid, $tested_cap_id],
+    $sub_user
+);
+koto_mcp_remove_dynamic_capabilities($cap_filter);
+assert_test(
+    ($cap_result['edit_posts'] ?? false) === true
+    && ($cap_result['read'] ?? false) === true
+    && empty($cap_result['publish_posts'])
+    && empty($cap_result['delete_others_posts']),
+    "自作下書き分岐の動的権限付与で edit_posts/read のみが許可され publish_posts 等は付与されない"
+);
+
+// -------------------------------------------------------------
 // 終了サマリー
 // -------------------------------------------------------------
 echo "\n" . C_YELLOW . "========================================" . C_RESET . "\n";

@@ -379,18 +379,36 @@ function get_koto_trait_text_from_row($row)
         $per_unit_text = "デッキ内の{$unit_target}1体につき";
     }
 
-    $turn_val = isset($row['draw_triat_turn']) ? $row['draw_triat_turn'] : '';
+    $turn_val = $row['draw_triat_turn'] ?? ($row['draw_trait_turn'] ?? '');
     $turn_text = $turn_val ? "{$turn_val}ターンの間、" : "";
+
+    // ギミックターム解決ヘルパー（WP_Term / ID / 配列のいずれにも対応）
+    $resolve_gimmick_term = static function ($raw_gimmick) {
+        $candidate = $raw_gimmick;
+        if (is_array($candidate)) {
+            $candidate = reset($candidate);
+        }
+        if (is_object($candidate) && isset($candidate->slug, $candidate->name)) {
+            return $candidate;
+        }
+        if (is_numeric($candidate) && (int) $candidate > 0 && function_exists('get_term')) {
+            $term = get_term((int) $candidate, 'gimmick');
+            if ($term && !is_wp_error($term) && isset($term->slug, $term->name)) {
+                return $term;
+            }
+        }
+        return null;
+    };
 
     switch ($type) {
         case 'gimmick':
-            $term = $row['gimmick'];
+            $term = $resolve_gimmick_term($row['gimmick'] ?? null);
             if ($term) {
                 $gimmick_url = 'https://kotodaman-db.com/gimmick/' . esc_attr($term->slug);
                 $effect_text = '<a href="' . $gimmick_url . '">' . esc_html($term->name) . '</a>';
 
                 $super_txts = [];
-                if ($row['super_gimmick_healing']) $super_txts[] = "回復量: {$row['super_gimmick_healing']}";
+                if (!empty($row['super_gimmick_healing'])) $super_txts[] = "回復量: {$row['super_gimmick_healing']}";
                 if (strpos($term->name, 'ビリビリ') !== false) {
                     if (!empty($super_txts)) $effect_text .= " (" . implode(' / ', $super_txts) . ")";
                 }
@@ -401,8 +419,10 @@ function get_koto_trait_text_from_row($row)
             $sub = $row['damage_correction'];
             $prefix = $per_unit_text ? $per_unit_text : '';
 
-            if ($sub === 'oneself') $effect_text = "{$prefix}{$target_label}の威力{$rate}%UP";
-            elseif ($sub === 'killer') $effect_text = "{$target_label}キラー{$rate}%";
+            if ($sub === 'oneself') {
+                $oneself_target = $target_label !== '' ? $target_label : '自身';
+                $effect_text = "{$prefix}{$oneself_target}の威力{$rate}%UP";
+            } elseif ($sub === 'killer') $effect_text = "{$target_label}キラー{$rate}%";
             elseif ($sub === 'break_limit') {
                 $limit = $row['limit_break_rate'];
                 $effect_text = "{$prefix}自身のダメージ上限を+{$limit}";
@@ -454,9 +474,15 @@ function get_koto_trait_text_from_row($row)
             $timing = ($type === 'draw_eff') ? 'ドロー時' : '実体化時';
             $sub = ($type === 'draw_eff') ? $row['draw_eff'] : $row['on_play_eff'];
 
+            $target_type_val = $row['target_field_group']['target_type'] ?? '';
             $target_simple = str_replace('の味方', '', $target_label);
-            if ($target_simple === '自身' || empty($target_simple)) $target_simple = '自身';
-            else $target_simple = "{$target_simple}の味方";
+            if ($target_simple === '自身') {
+                $target_simple = '自身';
+            } elseif (empty($target_simple)) {
+                $target_simple = ($target_type_val === 'group') ? '対象グループ未設定の味方' : '自身';
+            } else {
+                $target_simple = "{$target_simple}の味方";
+            }
 
             $prefix = $per_unit_text ? $per_unit_text : '';
 
@@ -648,7 +674,7 @@ function get_koto_trait_text_from_row($row)
 
         case 'other_traits':
             $sub = $row['other_traits'];
-            if ($sub === 'combo_plus') $effect_text = "コンボ＋{$rate}";
+            if ($sub === 'combo_plus' || $sub === 'comb_plus') $effect_text = "コンボ＋{$rate}";
             elseif ($sub === 'other') $effect_text = $row['other_text'];
             elseif ($sub === 'penetration') $effect_text = "バリア貫通{$rate}{$unit}";
             elseif ($sub === 'over_healing') {
@@ -732,7 +758,8 @@ function get_koto_trait_text_from_row($row)
 
             // 1. ギミック名判定 (スーパーコピー/チェンジ)
             if ($row['trait_type'] === 'gimmick' && !empty($row['gimmick'])) {
-                $gimmick_name = $row['gimmick']->name;
+                $gimmick_term = $resolve_gimmick_term($row['gimmick']);
+                $gimmick_name = $gimmick_term ? $gimmick_term->name : '';
                 if (strpos($gimmick_name, 'スーパーコピー') !== false) {
                     $target_unlock_key = 'super_copy';
                 } elseif (strpos($gimmick_name, 'スーパーチェンジ') !== false) {

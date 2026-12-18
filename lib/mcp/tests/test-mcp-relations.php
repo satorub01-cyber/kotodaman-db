@@ -740,6 +740,282 @@ koto_rel_assert(
     '不正な point 指定が VALIDATION_FAILED (invalid_value) で拒否される'
 );
 
+// =============================================================
+echo "\n=== シナリオ 6: 2026-12-18 MCP投稿・読み戻し・エラー詳細・エディタ修正E2E ===\n";
+// =============================================================
+
+// 1. A1: クリティカル発生率 自身 vs デッキ内 & 威力UP(自身) + 属性ドローバフの非トークン化
+$val_self_crit = koto_mcp_call_tool('validate', [
+    'test_mode'      => true,
+    'character_name' => 'テストA1対象_' . $suffix,
+    'basic_fields'   => array_merge($base_fields, ['no_lv120_flag' => true]),
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'items' => [
+                ['type' => 'free', 'point' => 20, 'text' => '自身のクリティカル発生率が20%UP'],
+                ['type' => 'free', 'point' => 20, 'text' => 'デッキ内のクリティカル発生率が20%UP'],
+                ['type' => 'free', 'point' => 20, 'text' => '自身の文字が「び・む」の時、自身の威力が100%UP'],
+                ['type' => 'free', 'point' => 200, 'text' => 'ドロー時に火属性のATKを少し強化を2ターン付与'],
+            ],
+        ],
+    ],
+], $mk_req());
+$a1_rows = $val_self_crit['parsed_acf']['auto_input_blessing'] ?? [];
+koto_rel_assert(
+    !is_wp_error($val_self_crit)
+    && ($a1_rows[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($a1_rows[1]['target_field_group']['target_type'] ?? '') === 'all'
+    && ($a1_rows[2]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($val_self_crit['basic_fields']['no_lv120_flag'] ?? null) === true,
+    'A1/A3: validate(test_mode) でクリティカル自身/デッキ内区別・威力UP自身・no_lv120_flag が返る'
+);
+
+// 2. A2: validate で basic_fields.affiliation から group_draw_buff を自動解決し警告ゼロ
+$aff_terms = get_terms(['taxonomy' => 'affiliation', 'hide_empty' => false, 'number' => 1]);
+$aff_term = (!is_wp_error($aff_terms) && !empty($aff_terms)) ? $aff_terms[0] : null;
+if ($aff_term) {
+    $val_gdb_ok = koto_mcp_call_tool('validate', [
+        'test_mode'      => true,
+        'character_name' => 'テストA2所属解決_' . $suffix,
+        'basic_fields'   => array_merge($base_fields, ['affiliation' => [$aff_term->name]]),
+        'auto_input'     => [
+            'auto_input_blessing' => [
+                'items' => [
+                    ['type' => 'token', 'token' => 'group_draw_buff'],
+                ],
+            ],
+        ],
+    ], $mk_req());
+    $gdb_warnings_text = implode("\n", (array) ($val_gdb_ok['warnings'] ?? []));
+    $gdb_parsed_row = $val_gdb_ok['parsed_acf']['auto_input_blessing'][0] ?? [];
+    koto_rel_assert(
+        !is_wp_error($val_gdb_ok)
+        && in_array((int) $aff_term->term_id, array_map('intval', (array) ($gdb_parsed_row['target_field_group']['target_group'] ?? [])), true)
+        && ($gdb_parsed_row['draw_trait_turn'] ?? '') === '2'
+        && strpos($gdb_warnings_text, '未設定') === false,
+        'A2/A4: validate で basic_fields.affiliation から group_draw_buff の対象グループが解決され警告が出ず draw_trait_turn が返る'
+    );
+}
+
+$val_gdb_unset = koto_mcp_call_tool('validate', [
+    'test_mode'      => true,
+    'character_name' => 'テストA2未設定_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'items' => [['type' => 'token', 'token' => 'group_draw_buff']],
+        ],
+    ],
+], $mk_req());
+$gdb_unset_warn = implode("\n", (array) ($val_gdb_unset['warnings'] ?? []));
+koto_rel_assert(
+    !is_wp_error($val_gdb_unset) && strpos($gdb_unset_warn, '未設定') !== false,
+    'A2: 所属が本当に未設定のときのみ group_draw_buff の未設定警告が出る'
+);
+
+// 3. E2E create + update + get_draft: A1/A2/A3/A4/U1/U3
+$prev_f = koto_mcp_call_tool('preview_draft', [
+    'character_name' => 'テスト総合読み戻し_' . $suffix,
+    'basic_fields'   => array_merge($base_fields, [
+        'affiliation'   => $aff_term ? [$aff_term->name] : [],
+        'no_lv120_flag' => true,
+        'available_moji_loop' => [
+            ['available_moji' => ['あ'], 'unlock_place' => 'default'],
+        ],
+    ]),
+    'auto_input'     => [
+        'auto_input_trait1' => 'サブ属性として火属性の文字「れ」・水属性の文字「か」・木属性の文字「て」を追加する',
+        'auto_input_blessing' => [
+            'items' => array_values(array_filter([
+                ['type' => 'token', 'token' => 'hp_up'],
+                ['type' => 'token', 'token' => 'attr_mitigation', 'target' => '火'],
+                ['type' => 'token', 'token' => 'comb_plus'],
+                ['type' => 'token', 'token' => 'gimmick_change', 'point' => 40],
+                $aff_term ? ['type' => 'token', 'token' => 'group_draw_buff'] : null,
+                ['type' => 'free',  'point' => 20, 'text' => '自身の文字が「び・む」の時、自身の威力が100%UP'],
+                ['type' => 'free',  'point' => 200, 'text' => 'ドロー時に火属性のATKを少し強化を2ターン付与'],
+            ])),
+        ],
+        'auto_input_ex_blessing' => [
+            'items' => [
+                ['type' => 'free', 'point' => 1, 'text' => '自身のすごわざ発動条件に「2文字以上10コンボ以上」を追加する'],
+            ],
+        ],
+    ],
+], $mk_req());
+koto_rel_assert(!is_wp_error($prev_f) && !empty($prev_f['preview_hash']), 'A1-A5総合キャラクターの preview_draft が成功する');
+
+$crt_f = koto_mcp_call_tool('create_draft', [
+    'preview_hash'    => $prev_f['preview_hash'] ?? '',
+    'idempotency_key' => 'koto_rel_f_' . $suffix,
+], $mk_req());
+$id_f = is_array($crt_f) ? (int) ($crt_f['post_id'] ?? 0) : 0;
+if ($id_f > 0) {
+    $cleanup_posts[] = $id_f;
+}
+koto_rel_assert($id_f > 0, "A1-A5総合キャラクターの下書きが作成される (ID: {$id_f})");
+
+// get_draft で各症状の解消を検証
+$draft_f = koto_mcp_call_tool('get_draft', ['post_id' => $id_f], $mk_req());
+$bl_f = $draft_f['blessing'] ?? [];
+$ex_f = $draft_f['ex_blessing'] ?? [];
+$hp_item = $bl_f[0] ?? [];
+$mit_item = $bl_f[1] ?? [];
+$comb_item = $bl_f[2] ?? [];
+$gim_item = $bl_f[3] ?? [];
+$gdb_idx = $aff_term ? 4 : -1;
+$gdb_item = $gdb_idx >= 0 ? ($bl_f[$gdb_idx] ?? []) : null;
+$pow_item = $bl_f[$aff_term ? 5 : 4] ?? [];
+$attr_draw_item = $bl_f[$aff_term ? 6 : 5] ?? [];
+
+koto_rel_assert(
+    ($hp_item['token'] ?? '') === 'hp_up' && strpos((string) ($hp_item['text'] ?? ''), '200〜450') !== false && strpos((string) ($hp_item['text'] ?? ''), '200!') === false,
+    'A4: get_draft で hp_up の text が 200! ではなく 200〜450 表記になる'
+);
+koto_rel_assert(
+    ($mit_item['token'] ?? '') === 'attr_mitigation' && strpos((string) ($mit_item['text'] ?? ''), '火属性') !== false,
+    'A4: get_draft で attr_mitigation の text に対象属性名が含まれる'
+);
+koto_rel_assert(
+    ($comb_item['token'] ?? '') === 'comb_plus' && strpos((string) ($comb_item['text'] ?? ''), 'コンボ＋1') !== false,
+    'A3: get_draft で comb_plus が token=comb_plus / text=コンボ＋1 として判別できる'
+);
+koto_rel_assert(
+    ($gim_item['token'] ?? '') === 'gimmick_change' && ($gim_item['gimmick_id'] ?? 0) > 0,
+    'U3: gimmick_change が保存後に gimmick_id / token として正常復元される'
+);
+if ($aff_term && is_array($gdb_item)) {
+    koto_rel_assert(
+        ($gdb_item['token'] ?? '') === 'group_draw_buff'
+        && ($gdb_item['target'] ?? '') === $aff_term->name
+        && strpos((string) ($gdb_item['text'] ?? ''), "「{$aff_term->name}」の味方") !== false,
+        'A2: get_draft で group_draw_buff の対象グループ(target)と「所属名」の味方 text が返る'
+    );
+}
+koto_rel_assert(
+    strpos((string) ($pow_item['text'] ?? ''), '自身の威力100%UP') !== false,
+    'A1: 自身の文字条件付き威力UPの get_draft text に「自身」が入る'
+);
+koto_rel_assert(
+    ($attr_draw_item['type'] ?? '') === 'free' && strpos((string) ($attr_draw_item['text'] ?? ''), '火属性') !== false,
+    'A1: 属性対象ドローバフが group_draw_buff にならず free + 属性名付き text で返る'
+);
+koto_rel_assert(
+    ($ex_f[0]['type'] ?? '') === 'sugo_cond' && ($ex_f[0]['point'] ?? 0) === 1 && strpos((string) ($ex_f[0]['text'] ?? ''), '2文字以上') !== false,
+    'A3: EX祝福のすごわざ発動条件追加が get_draft.ex_blessing から sugo_cond として読み戻せる'
+);
+koto_rel_assert(
+    ($draft_f['basic_fields']['no_lv120_flag'] ?? null) === true,
+    'A3: no_lv120_flag が get_draft.basic_fields に返る'
+);
+
+// U1: available_moji_loop 更新時に first_trait 由来の追加文字が消えないことを確認
+$prev_moji_upd = koto_mcp_call_tool('preview_draft', [
+    'post_id'      => $id_f,
+    'basic_fields' => [
+        'available_moji_loop' => [
+            ['available_moji' => ['い'], 'unlock_place' => 'default'],
+        ],
+    ],
+], $mk_req());
+$upd_moji_res = koto_mcp_call_tool('update_draft', [
+    'post_id'         => $id_f,
+    'preview_hash'    => $prev_moji_upd['preview_hash'] ?? '',
+    'idempotency_key' => 'koto_rel_u1_' . $suffix,
+], $mk_req());
+$after_moji = koto_mcp_extract_existing_draft_data($id_f)['basic_fields']['available_moji_loop'] ?? [];
+$after_places = array_map(static fn($r) => (string) ($r['unlock_place'] ?? ''), (array) $after_moji);
+koto_rel_assert(
+    !is_wp_error($upd_moji_res)
+    && in_array('default', $after_places, true)
+    && in_array('first_trait', $after_places, true),
+    'U1: update_draft で default の available_moji_loop を更新しても first_trait 由来の追加文字行が保持される'
+);
+
+// 4. U2 & U3(calc/display) & C1-C3
+$koto_cond_field = acf_get_field('field_693fc27858641');
+koto_rel_assert(
+    is_array($koto_cond_field) && ($koto_cond_field['collapsed'] ?? '') === 'field_693fc27858642',
+    'U2: コトわざ OR 条件 sugo_cond_loop(field_693fc27858641) の collapsed が field_693fc27858642 に補正される'
+);
+
+$chg_term = get_term_by('name', 'チェンジガード', 'gimmick');
+$legacy_text = $chg_term ? get_koto_trait_text_from_row(['trait_type' => 'gimmick', 'gimmick' => [(int) $chg_term->term_id]]) : '';
+koto_rel_assert(
+    $chg_term && strpos($legacy_text, 'チェンジガード') !== false,
+    'U3: get_koto_trait_text_from_row が配列形式のレガシー gimmick 値でも空表示にならず表示できる'
+);
+
+// C1: 祝福エラーの項目番号・内容詳細
+$err_c1_token = koto_mcp_call_tool('validate', [
+    'character_name' => 'テストC1_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'items' => [['type' => 'token', 'token' => 'unknown_xyz_tok']],
+        ],
+    ],
+], $mk_req());
+$c1_msg = $err_c1_token->get_error_data()['invalid_fields'][0]['message'] ?? '';
+koto_rel_assert(
+    is_wp_error($err_c1_token)
+    && $err_c1_token->get_error_code() === 'VALIDATION_FAILED'
+    && strpos($c1_msg, '1番目') !== false
+    && strpos($c1_msg, 'unknown_xyz_tok') !== false,
+    'C1: 未登録の祝福トークンで項目番号(1番目)とトークン名を含む詳細エラーが返る'
+);
+
+$err_c1_free = koto_mcp_call_tool('validate', [
+    'character_name' => 'テストC1free_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_ex_blessing' => [
+            'items' => [['type' => 'free', 'point' => 1, 'text' => '解析不能な未知テキスト123']],
+        ],
+    ],
+], $mk_req());
+$c1_free_msg = $err_c1_free->get_error_data()['invalid_fields'][0]['message'] ?? '';
+koto_rel_assert(
+    is_wp_error($err_c1_free)
+    && $err_c1_free->get_error_code() === 'VALIDATION_FAILED'
+    && strpos($c1_free_msg, '1番目') !== false
+    && strpos($c1_free_msg, '解析不能な未知テキスト123') !== false,
+    'C1: 祝福 free の未解析文言で項目番号(1番目)と該当文言を含む詳細エラーが返る'
+);
+
+// C2: auto_input_kotowaza に文字列を渡すと INVALID_PARAMS ではなく VALIDATION_FAILED
+$err_c2_koto = koto_mcp_call_tool('validate', [
+    'character_name' => 'テストC2_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_kotowaza' => '2文字以上で敵単体に強力な攻撃',
+    ],
+], $mk_req());
+koto_rel_assert(
+    is_wp_error($err_c2_koto)
+    && $err_c2_koto->get_error_code() === 'VALIDATION_FAILED'
+    && ($err_c2_koto->get_error_data()['invalid_fields'][0]['field'] ?? '') === 'auto_input.auto_input_kotowaza',
+    'C2: auto_input_kotowaza に文字列を渡すと JSON-RPC エラーではなく理由付き VALIDATION_FAILED が返る'
+);
+
+// C3: 誤配置 replace_existing
+$err_c3_rep = koto_mcp_call_tool('validate', [
+    'character_name' => 'テストC3_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_blessing' => [
+            'replace_existing' => true,
+            'items'            => [['type' => 'token', 'token' => 'hp_up']],
+        ],
+    ],
+], $mk_req());
+koto_rel_assert(
+    is_wp_error($err_c3_rep)
+    && $err_c3_rep->get_error_code() === 'VALIDATION_FAILED'
+    && ($err_c3_rep->get_error_data()['invalid_fields'][0]['reason'] ?? '') === 'misplaced_parameter',
+    'C3: 祝福オブジェクト内の誤配置 replace_existing が VALIDATION_FAILED (misplaced_parameter) で検出される'
+);
+
 echo "\n========================================================\n";
 echo sprintf("結果: %d passed / %d failed\n", $pass_count, $fail_count);
 echo "========================================================\n";

@@ -155,7 +155,13 @@ function koto_convert_acf_rows_to_field_keys($data, $field_obj)
     }
 
     // 単一行（Group または Repeaterの1行分）を変換するクロージャ
-    $convert_single_row = function ($row) use ($sub_by_name, $sub_by_key) {
+    $name_aliases = [
+        'draw_trait_turn' => 'draw_triat_turn',
+        'draw_triat_turn' => 'draw_trait_turn',
+        'get_place'       => 'get_palce',
+        'get_palce'       => 'get_place',
+    ];
+    $convert_single_row = function ($row) use ($sub_by_name, $sub_by_key, $name_aliases) {
         if (!is_array($row)) return $row;
         $converted = [];
         foreach ($row as $k => $v) {
@@ -167,10 +173,27 @@ function koto_convert_acf_rows_to_field_keys($data, $field_obj)
             } elseif (isset($sub_by_name[$k])) {
                 $sub_field = $sub_by_name[$k];
                 $target_key = $sub_field['key'];
+            } elseif (isset($name_aliases[$k]) && isset($sub_by_name[$name_aliases[$k]])) {
+                $sub_field = $sub_by_name[$name_aliases[$k]];
+                $target_key = $sub_field['key'];
             }
 
             if ($sub_field && !empty($sub_field['sub_fields']) && is_array($v)) {
                 $v = koto_convert_acf_rows_to_field_keys($v, $sub_field);
+            } elseif ($sub_field && ($sub_field['type'] ?? '') === 'taxonomy' && in_array($sub_field['field_type'] ?? '', ['radio', 'select'], true) && is_array($v)) {
+                // radio / 単一 select の taxonomy サブフィールドに配列が入ると ACF が WP_Term に復元できないためスカラー ID へ正規化
+                $scalar_id = '';
+                foreach ($v as $item) {
+                    if (is_object($item) && isset($item->term_id) && (int) $item->term_id > 0) {
+                        $scalar_id = (int) $item->term_id;
+                        break;
+                    }
+                    if (is_numeric($item) && (int) $item > 0) {
+                        $scalar_id = (int) $item;
+                        break;
+                    }
+                }
+                $v = $scalar_id;
             }
             $converted[$target_key] = $v;
         }

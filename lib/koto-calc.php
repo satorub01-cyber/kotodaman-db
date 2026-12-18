@@ -1670,8 +1670,21 @@ function _parse_trait_loop_to_data($trait_loop, $is_blessing = false)
 
         // 1. Gimmick
         if ($type === 'gimmick') {
-            if (!empty($t['gimmick']) && is_object($t['gimmick'])) {
-                if (empty($parsed['sub_type'])) $parsed['sub_type'] = $t['gimmick']->slug;
+            $gimmick_raw = $t['gimmick'] ?? null;
+            if (is_array($gimmick_raw)) {
+                $gimmick_raw = reset($gimmick_raw);
+            }
+            $gimmick_term = null;
+            if (is_object($gimmick_raw) && isset($gimmick_raw->slug)) {
+                $gimmick_term = $gimmick_raw;
+            } elseif (is_numeric($gimmick_raw) && (int) $gimmick_raw > 0 && function_exists('get_term')) {
+                $resolved_term = get_term((int) $gimmick_raw, 'gimmick');
+                if ($resolved_term && !is_wp_error($resolved_term) && isset($resolved_term->slug)) {
+                    $gimmick_term = $resolved_term;
+                }
+            }
+            if ($gimmick_term) {
+                if (empty($parsed['sub_type'])) $parsed['sub_type'] = $gimmick_term->slug;
             }
             if (!empty($t['super_gimmick_healing'])) {
                 $parsed['super_heal'] = (int)$t['super_gimmick_healing'];

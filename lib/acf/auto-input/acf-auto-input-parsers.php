@@ -83,6 +83,30 @@ function koto_parse_trait($text, $grouped_csv, $input_key = '')
             }
         }
 
+        // 複数サブ属性の連結文字変換（「サブ属性として火属性の文字「れ」・水属性の文字「か」…を追加する」）を個別照合
+        if (empty($effect_rows) && function_exists('koto_split_multi_sub_attr_moji_clauses')) {
+            $sub_attr_clauses = koto_split_multi_sub_attr_moji_clauses($remaining_text);
+            if (count($sub_attr_clauses) >= 2) {
+                $all_sub_matched = true;
+                $sub_attr_effect_rows = [];
+                foreach ($sub_attr_clauses as $clause) {
+                    $clause_match = koto_match_csv_template($clause, $trait_rows, $input_key, 'exact');
+                    if (!koto_is_csv_template_match($clause_match)) {
+                        $all_sub_matched = false;
+                        break;
+                    }
+                    foreach (koto_ensure_acf_data_list($clause_match['acf_data']) as $row) {
+                        if (is_array($row) && !empty($row)) {
+                            $sub_attr_effect_rows[] = $row;
+                        }
+                    }
+                }
+                if ($all_sub_matched && !empty($sub_attr_effect_rows)) {
+                    $effect_rows = $sub_attr_effect_rows;
+                }
+            }
+        }
+
         // まず完全一致を優先し、条件の消し残りがある場合のみ最長後方一致で照合する
         if (empty($effect_rows)) {
             $match = koto_match_csv_template($remaining_text, $trait_rows, $input_key, 'exact');
