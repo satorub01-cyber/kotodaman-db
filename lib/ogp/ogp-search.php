@@ -214,6 +214,144 @@ function koto_ogp_get_num_to_slug_maps()
 }
 
 /**
+ * タクソノミーの親子階層インデックスを構築してリクエスト内キャッシュする。
+ */
+function koto_ogp_get_taxonomy_hierarchy_index(string $taxonomy): array
+{
+    static $cache = [];
+    if (isset($cache[$taxonomy])) {
+        return $cache[$taxonomy];
+    }
+
+    $empty = [
+        'by_raw'         => [],
+        'by_norm'        => [],
+        'children_by_id' => [],
+        'slug_by_id'     => [],
+    ];
+
+    if (!function_exists('get_terms')) {
+        $cache[$taxonomy] = $empty;
+        return $empty;
+    }
+
+    $terms = get_terms([
+        'taxonomy'   => $taxonomy,
+        'hide_empty' => false,
+    ]);
+    if (!is_array($terms) || (function_exists('is_wp_error') && is_wp_error($terms))) {
+        $cache[$taxonomy] = $empty;
+        return $empty;
+    }
+
+    $index = $empty;
+    foreach ($terms as $term) {
+        if (!is_object($term) || !isset($term->term_id, $term->slug)) {
+            continue;
+        }
+        $term_id = (int)$term->term_id;
+        $parent_id = isset($term->parent) ? (int)$term->parent : 0;
+        $slug = (string)$term->slug;
+        if ($term_id <= 0 || $slug === '') {
+            continue;
+        }
+        $raw_key = strtolower(trim($slug));
+        $norm_key = koto_ogp_normalize_text(koto_ogp_fully_decode($slug));
+
+        $index['slug_by_id'][$term_id] = $slug;
+        $index['by_raw'][$raw_key] = $term_id;
+        if ($norm_key !== '') {
+            $index['by_norm'][$norm_key] = $term_id;
+        }
+        if ($parent_id > 0) {
+            if (!isset($index['children_by_id'][$parent_id])) {
+                $index['children_by_id'][$parent_id] = [];
+            }
+            $index['children_by_id'][$parent_id][] = $term_id;
+        }
+    }
+
+    $cache[$taxonomy] = $index;
+    return $index;
+}
+
+/**
+ * 親タームスラッグを含むトークン配列を全子孫スラッグまで展開する（重複除去・循環参照防止）。
+ */
+function koto_ogp_expand_taxonomy_tokens(array $tokens, string $taxonomy, ?array $hierarchy_index = null): array
+{
+    if (empty($tokens)) {
+        return [];
+    }
+
+    $index = $hierarchy_index ?? koto_ogp_get_taxonomy_hierarchy_index($taxonomy);
+    if (empty($index['slug_by_id'])) {
+        return array_values($tokens);
+    }
+
+    $expanded = [];
+    $seen_norm = [];
+    $push_token = static function ($slug) use (&$expanded, &$seen_norm): void {
+        if (!is_scalar($slug)) {
+            return;
+        }
+        $s = trim((string)$slug);
+        if ($s === '') {
+            return;
+        }
+        $norm_key = koto_ogp_normalize_text(koto_ogp_fully_decode($s));
+        $dedupe_key = $norm_key !== '' ? $norm_key : strtolower($s);
+        if (isset($seen_norm[$dedupe_key])) {
+            return;
+        }
+        $seen_norm[$dedupe_key] = true;
+        $expanded[] = $s;
+    };
+
+    $visited_ids = [];
+    foreach ($tokens as $tok) {
+        if (!is_scalar($tok)) {
+            continue;
+        }
+        $s = trim((string)$tok);
+        if ($s === '') {
+            continue;
+        }
+        $push_token($s);
+
+        $raw_key = strtolower($s);
+        $norm_key = koto_ogp_normalize_text(koto_ogp_fully_decode($s));
+        $term_id = $index['by_raw'][$raw_key] ?? ($norm_key !== '' ? ($index['by_norm'][$norm_key] ?? 0) : 0);
+        if ($term_id <= 0 || empty($index['children_by_id'][$term_id])) {
+            continue;
+        }
+
+        // BFS で全子孫（2階層・3階層・多階層）を展開し、循環参照を $visited_ids で防止
+        $queue = $index['children_by_id'][$term_id];
+        $visited_ids[$term_id] = true;
+        while (!empty($queue)) {
+            $child_id = array_shift($queue);
+            if (isset($visited_ids[$child_id])) {
+                continue;
+            }
+            $visited_ids[$child_id] = true;
+            if (isset($index['slug_by_id'][$child_id])) {
+                $push_token($index['slug_by_id'][$child_id]);
+            }
+            if (!empty($index['children_by_id'][$child_id])) {
+                foreach ($index['children_by_id'][$child_id] as $grandchild_id) {
+                    if (!isset($visited_ids[$grandchild_id])) {
+                        $queue[] = $grandchild_id;
+                    }
+                }
+            }
+        }
+    }
+
+    return $expanded;
+}
+
+/**
  * リーダー効果の対象照合（PHP版）。
  */
 function koto_ogp_match_leader_target(array $tgts, array $target_cond)
@@ -255,7 +393,7 @@ function koto_ogp_match_leader_target(array $tgts, array $target_cond)
 /**
  * リーダー効果群の照合（PHP版）。
  */
-function koto_ogp_match_leader_character(array $char, array $params)
+function koto_ogp_match_leader_character(array $char, array $params, bool $taxonomy_expanded = false)
 {
     $leaders = isset($char['leader']) && is_array($char['leader']) ? $char['leader'] : [];
 
@@ -278,6 +416,9 @@ function koto_ogp_match_leader_character(array $char, array $params)
         $target = ['active' => !empty($slugs), 'type' => 'species', 'slugs' => $slugs, 'relation' => $target_rel, 'isAll' => false];
     } elseif ($raw_target_type === 'affiliation') {
         $grps = koto_ogp_get_param_array($params, 'leader_target_group');
+        if (!$taxonomy_expanded && !empty($grps)) {
+            $grps = koto_ogp_expand_taxonomy_tokens($grps, 'affiliation');
+        }
         $target = ['active' => !empty($grps), 'type' => 'group', 'slugs' => $grps, 'relation' => $target_rel, 'isAll' => false];
     }
 
@@ -528,6 +669,9 @@ function koto_ogp_match_leader_character(array $char, array $params)
             } elseif ($c_target_raw === 'affiliation') {
                 $c_target_type = 'group';
                 $c_target_slugs = koto_ogp_get_param_array($params, $prefix . 'group');
+                if (!$taxonomy_expanded && !empty($c_target_slugs)) {
+                    $c_target_slugs = koto_ogp_expand_taxonomy_tokens($c_target_slugs, 'affiliation');
+                }
             }
         }
 
@@ -655,11 +799,11 @@ function koto_ogp_filter_characters(array $characters, array $params)
     $rel_species    = koto_ogp_get_param_string($params, 'tx_species_relation', 'OR');
     $rarity_tokens  = koto_ogp_get_param_array($params, 'tx_rarity');
     $rel_rarity     = koto_ogp_get_param_string($params, 'tx_rarity_relation', 'OR');
-    $group_tokens   = koto_ogp_get_param_array($params, 'tx_group');
+    $group_tokens   = koto_ogp_expand_taxonomy_tokens(koto_ogp_get_param_array($params, 'tx_group'), 'affiliation');
     $rel_group      = koto_ogp_get_param_string($params, 'tx_group_relation', 'OR');
-    $event_tokens   = koto_ogp_get_param_array($params, 'tx_event');
+    $event_tokens   = koto_ogp_expand_taxonomy_tokens(koto_ogp_get_param_array($params, 'tx_event'), 'event');
     $rel_event      = koto_ogp_get_param_string($params, 'tx_event_relation', 'OR');
-    $quest_tokens   = koto_ogp_get_param_array($params, 'tx_quest');
+    $quest_tokens   = koto_ogp_expand_taxonomy_tokens(koto_ogp_get_param_array($params, 'tx_quest'), 'suitable_quest');
     $rel_quest      = koto_ogp_get_param_string($params, 'tx_quest_relation', 'OR');
     $gimmick_tokens = koto_ogp_get_param_array($params, 'tx_gimmick');
     $rel_gimmick    = koto_ogp_get_param_string($params, 'tx_gimmick_relation', 'OR');
@@ -688,6 +832,18 @@ function koto_ogp_filter_characters(array $characters, array $params)
         $t = trim((string)$t);
         return $t === 'give_trait' ? $t : preg_replace('/^trait_/', '', $t);
     }, $trait_tags);
+
+    // リーダー検索用グループトークンをループ前に1回だけ事前展開
+    $leader_params = $params;
+    foreach ($params as $p_key => $p_val) {
+        $p_key_str = (string)$p_key;
+        if ($p_key_str === 'leader_target_group' || preg_match('/^leader_cond_\d+_group$/', $p_key_str)) {
+            $raw_grps = koto_ogp_get_param_array($params, $p_key_str);
+            if (!empty($raw_grps)) {
+                $leader_params[$p_key_str] = koto_ogp_expand_taxonomy_tokens($raw_grps, 'affiliation');
+            }
+        }
+    }
 
     $filtered = [];
     foreach ($characters as $char) {
@@ -850,7 +1006,7 @@ function koto_ogp_filter_characters(array $characters, array $params)
         }
 
         // 8. リーダー検索
-        if (!koto_ogp_match_leader_character($char, $params)) {
+        if (!koto_ogp_match_leader_character($char, $leader_params, true)) {
             continue;
         }
 

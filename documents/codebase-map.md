@@ -109,7 +109,7 @@ flowchart TD
 > **検索URL仕様（`/character/` ＋ 短縮クエリ）**:
 > * ベースURLは `/character/`（クエリなし＝`index, follow`、検索・ソートクエリあり＝`noindex, follow`）。旧 `/?post_type=character&...` は 301、タクソノミーURL（`/attribute/fire/` 等）は 302 で短縮URLへリダイレクト。
 > * 配列パラメータはカンマ区切り（`attr=fire,heaven`, `species`, `rarity`, `gimmick`, `group`, `event`, `quest`, `acq`, `axis`, `pri`, `skill`, `skill_scope`, `trait`, `trait_scope`）、AND/OR切替は `*_rel`（`attr_rel=AND` 等）、単一値は `s`, `char`, `char_mode`, `cv`, `t_res`、ソートは `sort` / `order`。
-> * 親子連動タクソノミー（`group`, `event`, `quest`, `l_grp`, `lcN_grp`）は親チェックボックスが完全選択されている場合に子孫スラッグをURLから省略し、復元時・SSR初期同期時に親から子孫を展開する（`parent_sync => false` の `gimmick`/`rarity` や名前なし親の `skill`/`trait` は対象外）。
+> * 親子連動タクソノミー（`group`, `event`, `quest`, `l_grp`, `lcN_grp`）は親チェックボックスが完全選択されている場合に子孫スラッグをURLから省略し、復元時・SSR初期同期時およびOGP画像生成フィルタ（`lib/ogp/ogp-search.php`）で親から子孫を展開する（`parent_sync => false` の `gimmick`/`rarity` や名前なし親の `skill`/`trait` は対象外）。
 > * リーダー検索は `l_tgt=all` / `l_attr` / `l_spe` / `l_grp`, `l_rel`, `l_hp`, `l_atk`, `l_st=burn:100,sleep`, `l_oth=crit_rate:50,exp_up`, 追加条件 `lc0=chara_num&lc0_spe=god&lc0_v=4`（`_attr` / `_spe` / `_grp` / `_tgt` / `_v` / `_txt`）へ短縮。読み取り側（`url-sync.js` / `koto-search.php` / `ogp-endpoint.php`）は旧 `tx_*`・`leader_*` 形式も後方互換で解釈する。
 
 ### ③ ACF自動入力モジュール（`lib/acf/auto-input/`）
