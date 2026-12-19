@@ -885,7 +885,7 @@ function koto_apply_variables_to_json($json_template, $matches, $input_key = '')
             $target_detail = '';
             if (strpos($value, '自身') !== false) {
                 $target_type = 'self';
-            } elseif ($value === '味方') {
+            } elseif ($value === '味方' || $value === '味方全体' || $value === '味方全員' || $value === 'デッキ内全員') {
                 $target_type = 'all';
             } elseif (strpos($value, '属性') !== false) {
                 $target_type = 'attr';
@@ -918,16 +918,19 @@ function koto_apply_variables_to_json($json_template, $matches, $input_key = '')
             $value = '{"target_type" :"' . $target_type . '"' . $target_detail . '}';
             $unquote_keys[] = $key;
         } elseif (strpos($key, 'resistance') === 0) {
-            if (function_exists('koto_get_status_map')) {
+            $trimmed_res = trim((string) $value);
+            if (in_array($trimmed_res, ['全状態異常', '全ての状態異常', 'すべての状態異常', '全'], true)) {
+                $value = 'all';
+            } elseif (function_exists('koto_get_status_map')) {
                 $status_map = koto_get_status_map();
-                $mapped = array_search($value, $status_map, true);
+                $mapped = array_search($trimmed_res, $status_map, true);
                 if ($mapped !== false) {
                     $value = $mapped;
                 }
             }
         } elseif (strpos($key, 'prefix') === 0) {
-            $value = str_replace('する','', $value);
-            $value = str_replace(['増加', '強化', '上昇', '軽減'], '', $value);
+            $value = str_replace(['させる', 'する'], '', $value);
+            $value = str_replace(['増加', '強化', '上昇', '軽減', 'UP'], '', $value);
             if (function_exists('koto_get_buff_prefix_map')) {
                 $prefix_map = koto_get_buff_prefix_map();
                 if (isset($prefix_map[$value])) {
@@ -1025,7 +1028,7 @@ function koto_apply_variables_to_json($json_template, $matches, $input_key = '')
             if ($target_main === 'limited_ally' || $target_main === 'limited_hand') {
                 if (strpos($raw_target, '属性') !== false) {
                     $raw_target = str_replace('属性', '', $raw_target);
-                    $raw_target = str_replace('の味方', '', $raw_target);
+                    $raw_target = str_replace(['の味方', 'のコトダマン'], '', $raw_target);
                     $attr_names = preg_split('/[・\|]/u', trim($raw_target));
                     foreach ((array) $attr_names as $name) {
                         $term = get_term_by('name', trim($name), 'attribute');
@@ -1038,7 +1041,7 @@ function koto_apply_variables_to_json($json_template, $matches, $input_key = '')
                     }
                 } elseif (strpos($raw_target, '種族') !== false) {
                     $raw_target = str_replace('種族', '', $raw_target);
-                    $raw_target = str_replace('の味方', '', $raw_target);
+                    $raw_target = str_replace(['の味方', 'のコトダマン'], '', $raw_target);
                     $species_names = preg_split('/[・\|]/u', trim($raw_target));
                     foreach ((array) $species_names as $name) {
                         $term = get_term_by('name', trim($name), 'species');
@@ -1052,7 +1055,7 @@ function koto_apply_variables_to_json($json_template, $matches, $input_key = '')
                 } elseif (strpos($raw_target, '「') !== false && strpos($raw_target, '」') !== false) {
                     $raw_target = str_replace('「', '', $raw_target);
                     $raw_target = str_replace('」', '', $raw_target);
-                    $raw_target = str_replace('の味方', '', $raw_target);
+                    $raw_target = str_replace(['の味方', 'のコトダマン'], '', $raw_target);
                     $group_names = preg_split('/[・\|]/u', trim($raw_target));
                     foreach ((array) $group_names as $name) {
                         $term = get_term_by('name', trim($name), 'affiliation');
@@ -1464,6 +1467,15 @@ function koto_preprocess_text($text, $category = '')
                 }
                 return $out;
             },
+            $text
+        );
+    }
+
+    // とくせいの実体化時ATK強化の表記ゆれを既存テンプレート（「実体化時に〜のATKを/が〜」）へ正規化
+    if ($category === 'とくせい' || $category === 'trait') {
+        $text = preg_replace(
+            '/(?:自身が)?実体化(?:した場合|した時|したとき|時に|時)、?(?:このターン攻撃する)?(?=[^、。\n]+?のATK[をが])/u',
+            '実体化時に',
             $text
         );
     }

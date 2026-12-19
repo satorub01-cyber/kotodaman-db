@@ -1271,6 +1271,233 @@ if (!$test_mode && $mcp_regression_passed === $mcp_regression_total) {
     echo sprintf("[PASS] %-18s : %d / %d passed\n", '2026-12-18回帰', $mcp_regression_passed, $mcp_regression_total);
 }
 
+// 2026-12-19 フリーレン関連未解析文言の回帰テスト
+$frieren_regression_passed = 0;
+$frieren_regression_total = 0;
+
+$frieren_phrase_cases = [
+    ['とくせい', '自身のクリティカル発生率50%UP', 1],
+    ['とくせい', '自身のクリティカル発生率30%UP', 1],
+    ['とくせい', '自身のクリティカル発生率が50%上昇', 1],
+    ['とくせい', '自身のクリティカル率50%UP', 1],
+    ['わざ', '手札の英種族にクリティカル発生率少し上昇を2ターン付与', 1],
+    ['わざ', '手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与', 1],
+    ['わざ', '手札の英種族にクリティカル発生率を少し上昇させる状態を2ターン付与', 1],
+    ['わざ', '手札の英種族にクリティカル発生率上昇を2ターン付与', 1],
+    ['わざ', '手札の英種族にクリティカル発生率少し上昇を2ターン付与＋手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与', 1],
+    ['とくせい', '実体化した場合、英種族のATKを少し強化する', 1],
+    ['とくせい', '自身が実体化した時、このターン攻撃する英種族のATKを少し強化', 1],
+    ['とくせい', '実体化時、英種族のATKが少しUP', 1],
+    ['とくせい', 'デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ10%UP・単体単発攻撃ダメージ上限突破(+100000)', 1],
+    ['とくせい', 'デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ10%UP', 1],
+    ['とくせい', 'デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ上限突破(+100000)', 1],
+    ['とくせい', '自身への全状態異常を30%の確率で防ぐ', 1],
+    ['とくせい', '自身の全状態異常耐性30%', 1],
+];
+
+foreach ($frieren_phrase_cases as [$cat, $phrase, $expected_cnt]) {
+    $total_count++;
+    $frieren_regression_total++;
+    $ik = $cat === 'わざ' ? 'auto_input_sugowaza' : 'auto_input_trait1';
+    $res = koto_parse_text_by_type($phrase, $cat, $grouped_csv, $ik);
+    $actual_cnt = is_array($res) ? count($res) : 0;
+    if ($actual_cnt === $expected_cnt) {
+        $passed_count++;
+        $frieren_regression_passed++;
+    } else {
+        $failed_cases[] = sprintf('[2026-12-19フリーレン] (%s) %s (期待: %d件 / 実際: %d件)', $cat, $phrase, $expected_cnt, $actual_cnt);
+    }
+}
+
+// 構造アサーション: ゼンゼ/ユーベル（クリティカル発生率）
+$total_count++;
+$frieren_regression_total++;
+$zenze = koto_parse_text_by_type('自身のクリティカル発生率50%UP', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$ubel = koto_parse_text_by_type('自身のクリティカル発生率30%UP', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$zenze_up = koto_parse_text_by_type('自身のクリティカル発生率が50%上昇', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$zenze_short = koto_parse_text_by_type('自身のクリティカル率50%UP', 'とくせい', $grouped_csv, 'auto_input_trait1');
+if (
+    ($zenze[0]['trait_type'] ?? '') === 'status_up'
+    && ($zenze[0]['status_up'] ?? '') === 'critical_rate'
+    && ($zenze[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($zenze[0]['trait_rate'] ?? null) === 50
+    && ($ubel[0]['trait_rate'] ?? null) === 30
+    && ($zenze_up[0]['trait_rate'] ?? null) === 50
+    && ($zenze_short[0]['trait_rate'] ?? null) === 50
+    && ($zenze_short[0]['target_field_group']['target_type'] ?? '') === 'self'
+) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] ゼンゼ/ユーベル構造チェックに失敗';
+}
+
+// 構造アサーション: 勇者一行（すごわざ：手札クリティカル発生率バフ）
+$total_count++;
+$frieren_regression_total++;
+$yuusha_sp = koto_parse_text_by_type('手札の英種族にクリティカル発生率少し上昇を2ターン付与', 'わざ', $grouped_csv, 'auto_input_sugowaza');
+$yuusha_gr = koto_parse_text_by_type('手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与', 'わざ', $grouped_csv, 'auto_input_sugowaza');
+$yuusha_saseru = koto_parse_text_by_type('手札の英種族にクリティカル発生率を少し上昇させる状態を2ターン付与', 'わざ', $grouped_csv, 'auto_input_sugowaza');
+$yuusha_up2 = koto_parse_text_by_type('手札の英種族にクリティカル発生率上昇を2ターン付与', 'わざ', $grouped_csv, 'auto_input_sugowaza');
+$yuusha_pair = koto_parse_text_by_type('手札の英種族にクリティカル発生率少し上昇を2ターン付与＋手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与', 'わざ', $grouped_csv, 'auto_input_sugowaza');
+$d_sp = $yuusha_sp[0]['sugo_detail_loop'][0] ?? [];
+$d_gr = $yuusha_gr[0]['sugo_detail_loop'][0] ?? [];
+$d_sa = $yuusha_saseru[0]['sugo_detail_loop'][0] ?? [];
+$d_u2 = $yuusha_up2[0]['sugo_detail_loop'][0] ?? [];
+if (
+    ($d_sp['waza_type'] ?? '') === 'crit_rate_buff'
+    && ($d_sp['waza_target'] ?? '') === 'limited_hand'
+    && ($d_sp['waza_target_detail'] ?? '') === 'species'
+    && ($d_sp['waza_value'] ?? null) === 1
+    && ($d_sp['turn_count'] ?? null) === 2
+    && ($d_gr['waza_type'] ?? '') === 'crit_rate_buff'
+    && ($d_gr['waza_target'] ?? '') === 'limited_hand'
+    && ($d_gr['waza_target_detail'] ?? '') === 'group'
+    && ($d_gr['waza_value'] ?? null) === 1
+    && ($d_gr['turn_count'] ?? null) === 2
+    && ($d_sa['waza_type'] ?? '') === 'crit_rate_buff'
+    && ($d_sa['waza_value'] ?? null) === 1
+    && ($d_sa['turn_count'] ?? null) === 2
+    && ($d_u2['waza_type'] ?? '') === 'crit_rate_buff'
+    && ($d_u2['waza_value'] ?? null) === 2
+    && ($d_u2['turn_count'] ?? null) === 2
+    && count($yuusha_pair[0]['sugo_detail_loop'] ?? []) === 2
+) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] 勇者一行（すごわざ）構造チェックに失敗';
+}
+
+// 構造アサーション: フリーレン＆ヒンメル（コトわざ1〜4凸相当）
+$total_count++;
+$frieren_regression_total++;
+$koto_frieren_input = [
+    ['condition' => '4文字', 'effect' => '手札の味方にクリティカル発生率少し上昇を2ターン付与'],
+    ['condition' => '4文字', 'effect' => '手札の英種族にクリティカル発生率少し上昇を2ターン付与'],
+    ['condition' => '4文字', 'effect' => '手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与'],
+    ['condition' => '4文字', 'effect' => '手札の英種族にクリティカル発生率上昇を2ターン付与'],
+];
+$koto_frieren = koto_parse_text_by_type($koto_frieren_input, 'コトわざ', $grouped_csv, 'auto_input_kotowaza');
+$k0 = $koto_frieren[0]['kotowaza_group_loop'][0]['sugo_detail_loop'][0] ?? [];
+$k1 = $koto_frieren[1]['kotowaza_group_loop'][0]['sugo_detail_loop'][0] ?? [];
+$k2 = $koto_frieren[2]['kotowaza_group_loop'][0]['sugo_detail_loop'][0] ?? [];
+$k3 = $koto_frieren[3]['kotowaza_group_loop'][0]['sugo_detail_loop'][0] ?? [];
+if (
+    count($koto_frieren) === 4
+    && ($k0['waza_type'] ?? '') === 'crit_rate_buff' && ($k0['waza_target'] ?? '') === 'hand_ally' && ($k0['waza_value'] ?? null) === 1 && ($k0['turn_count'] ?? null) === 2
+    && ($k1['waza_type'] ?? '') === 'crit_rate_buff' && ($k1['waza_target_detail'] ?? '') === 'species' && ($k1['waza_value'] ?? null) === 1 && ($k1['turn_count'] ?? null) === 2
+    && ($k2['waza_type'] ?? '') === 'crit_rate_buff' && ($k2['waza_target_detail'] ?? '') === 'group' && ($k2['waza_value'] ?? null) === 1 && ($k2['turn_count'] ?? null) === 2
+    && ($k3['waza_type'] ?? '') === 'crit_rate_buff' && ($k3['waza_target_detail'] ?? '') === 'species' && ($k3['waza_value'] ?? null) === 2 && ($k3['turn_count'] ?? null) === 2
+) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] フリーレン＆ヒンメル（コトわざ）構造チェックに失敗';
+}
+
+// 構造アサーション: リヒター（実体化時ATK強化3バリエーション）
+$total_count++;
+$frieren_regression_total++;
+$richter_variants = [
+    '実体化した場合、英種族のATKを少し強化する',
+    '自身が実体化した時、このターン攻撃する英種族のATKを少し強化',
+    '実体化時、英種族のATKが少しUP',
+];
+$richter_ok = true;
+foreach ($richter_variants as $rv) {
+    $rr = koto_parse_text_by_type($rv, 'とくせい', $grouped_csv, 'auto_input_trait1');
+    if (
+        ($rr[0]['trait_type'] ?? '') !== 'on_play_eff'
+        || ($rr[0]['on_play_eff'] ?? '') !== 'atk_buff'
+        || ($rr[0]['target_field_group']['target_type'] ?? '') !== 'species'
+        || ($rr[0]['trait_rate'] ?? null) !== 1
+        || ($rr[0]['rate_type'] ?? '') !== 'fixed'
+    ) {
+        $richter_ok = false;
+    }
+}
+if ($richter_ok) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] リヒター（実体化時ATK強化）構造チェックに失敗';
+}
+
+// 構造アサーション: シュタルク（単体単発攻撃ダメージUP・上限突破）
+$total_count++;
+$frieren_regression_total++;
+$stark_both = koto_parse_text_by_type('デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ10%UP・単体単発攻撃ダメージ上限突破(+100000)', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$stark_dmg = koto_parse_text_by_type('デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ10%UP', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$stark_lim = koto_parse_text_by_type('デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ上限突破(+100000)', 'とくせい', $grouped_csv, 'auto_input_trait1');
+if (
+    ($stark_both[0]['trait_type'] ?? '') === 'damage_correction'
+    && ($stark_both[0]['damage_correction'] ?? '') === 'single_shot'
+    && ($stark_both[0]['target_field_group']['target_type'] ?? '') === 'all'
+    && ($stark_both[0]['condition_type_loop'][0]['condition_type'] ?? '') === 'group'
+    && ($stark_both[0]['trait_rate'] ?? null) === 10
+    && ($stark_both[0]['limit_break_rate'] ?? null) === 100000
+    && ($stark_dmg[0]['damage_correction'] ?? '') === 'single_shot'
+    && ($stark_dmg[0]['trait_rate'] ?? null) === 10
+    && ($stark_lim[0]['damage_correction'] ?? '') === 'single_shot'
+    && ($stark_lim[0]['limit_break_rate'] ?? null) === 100000
+) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] シュタルク（単体単発）構造チェックに失敗';
+}
+
+// 構造アサーション: ゼーリエ（自身への全状態異常30%防御）
+$total_count++;
+$frieren_regression_total++;
+$serie = koto_parse_text_by_type('自身への全状態異常を30%の確率で防ぐ', 'とくせい', $grouped_csv, 'auto_input_trait1');
+$serie_res = koto_parse_text_by_type('自身の全状態異常耐性30%', 'とくせい', $grouped_csv, 'auto_input_trait1');
+if (
+    ($serie[0]['trait_type'] ?? '') === 'status_up'
+    && ($serie[0]['status_up'] ?? '') === 'resistance'
+    && ($serie[0]['resistance'] ?? '') === 'all'
+    && ($serie[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($serie[0]['trait_rate'] ?? null) === 30
+    && ($serie[0]['rate_type'] ?? '') === 'percentage'
+    && ($serie_res[0]['resistance'] ?? '') === 'all'
+    && ($serie_res[0]['target_field_group']['target_type'] ?? '') === 'self'
+    && ($serie_res[0]['trait_rate'] ?? null) === 30
+) {
+    $passed_count++;
+    $frieren_regression_passed++;
+} else {
+    $failed_cases[] = '[2026-12-19フリーレン] ゼーリエ（全状態異常耐性）構造チェックに失敗';
+}
+
+// MCP未解析警告ゼロチェック
+if (function_exists('koto_mcp_detect_auto_input_warnings')) {
+    $total_count++;
+    $frieren_regression_total++;
+    $GLOBALS['koto_last_auto_input_warnings'] = [];
+    $warn_inputs = [
+        'auto_input_trait1' => '①自身のクリティカル発生率50%UP②自身のクリティカル発生率30%UP③実体化した場合、英種族のATKを少し強化する④デッキ内に自身以外の「葬送のフリーレン」がいる場合、味方の単体単発攻撃ダメージ10%UP・単体単発攻撃ダメージ上限突破(+100000)⑤自身への全状態異常を30%の確率で防ぐ',
+        'auto_input_sugowaza' => '手札の英種族にクリティカル発生率少し上昇を2ターン付与＋手札の「葬送のフリーレン」にクリティカル発生率少し上昇を2ターン付与＋手札の英種族にクリティカル発生率を少し上昇させる状態を2ターン付与＋手札の英種族にクリティカル発生率上昇を2ターン付与',
+        'auto_input_kotowaza' => $koto_frieren_input,
+    ];
+    $warn_parsed = [
+        'auto_input_trait1' => koto_parse_text_by_type($warn_inputs['auto_input_trait1'], 'とくせい', $grouped_csv, 'auto_input_trait1'),
+        'auto_input_sugowaza' => koto_parse_text_by_type($warn_inputs['auto_input_sugowaza'], 'わざ', $grouped_csv, 'auto_input_sugowaza'),
+        'auto_input_kotowaza' => $koto_frieren,
+    ];
+    $detected_warnings = koto_mcp_detect_auto_input_warnings($warn_inputs, $warn_parsed, $grouped_csv);
+    if (empty($detected_warnings)) {
+        $passed_count++;
+        $frieren_regression_passed++;
+    } else {
+        $failed_cases[] = '[2026-12-19フリーレン] MCP未解析警告が発生しました: ' . implode(' / ', $detected_warnings);
+    }
+}
+
+if (!$test_mode && $frieren_regression_passed === $frieren_regression_total) {
+    echo sprintf("[PASS] %-18s : %d / %d passed\n", '2026-12-19フリーレン', $frieren_regression_passed, $frieren_regression_total);
+}
+
 if (!$test_mode) {
     echo sprintf("Total: %d / %d passed (詳細なJSON出力は --test-mode を付与)\n", $passed_count, $total_count);
     if (!empty($failed_cases)) {
