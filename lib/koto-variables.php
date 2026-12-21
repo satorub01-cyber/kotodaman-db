@@ -254,6 +254,7 @@ function koto_get_buff_prefix_map()
     return [
         '少し' => 1,
         '' => 2,
+        '中' => 2,
         '大きく' => 3,
         '超大きく' => 4,
         '超絶大きく' => 5,
