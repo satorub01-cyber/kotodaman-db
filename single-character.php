@@ -660,10 +660,13 @@ if (is_array($add_trait)) {
 }
 $target_map = ['selected' => '選択したコトダマン', 'hand_ally' => '手札の味方', 'all_oppo' => '敵全体', 'single_oppo' => '敵単体'];
 $target_text = isset($target_map[$effect_target]) ? $target_map[$effect_target] : '対象';
-$param_text  = ($add_effect_type === 'buff') ? 'ATK' : 'DEF';
-$suffix_text = ($add_effect_type === 'buff') ? 'バフ' : 'デバフ';
-$turn_text = $effect_turn ?  "{$effect_turn}ターンの間、" : '';
-$auto_summary = "{$target_text}に{$turn_text}{$param_text}{$effect_val}段階{$suffix_text}";
+$buff_stat = ($add_effect_type === 'buff') ? 'atk' : 'def';
+$buff_dir  = ($add_effect_type === 'buff') ? 'buff' : 'debuff';
+$buff_icon = function_exists('koto_get_buff_icon_html')
+    ? koto_get_buff_icon_html($buff_stat, $buff_dir, $effect_val)
+    : (($add_effect_type === 'buff' ? 'ATK' : 'DEF') . $effect_val . '段階' . ($add_effect_type === 'buff' ? 'バフ' : 'デバフ'));
+$turn_text = $effect_turn ? "{$effect_turn}ターンの間、" : '';
+$auto_summary = "{$target_text}に{$turn_text}{$buff_icon}";
 if ($add_trait_text) $auto_summary = '';
 if ($ex_name || $ex_label): // 名前か種類のどちらかがあれば表示
 ?>
@@ -692,7 +695,7 @@ if ($ex_name || $ex_label): // 名前か種類のどちらかがあれば表示
 
                         <div class="ex-effect-line" style="margin-top:5px;">
                             <span class="label-tag tag-effect">効果</span>
-                            <span class="ex-description"><?php echo $auto_summary; ?></span>
+                            <span class="ex-description"><?php echo function_exists('koto_replace_icons') ? koto_replace_icons($auto_summary) : $auto_summary; ?></span>
                         </div>
                     </div>
                     <div class="ex-acc-icon">▼</div>
@@ -796,6 +799,7 @@ if ($charge_name || $charge_loop):
                             $val  = $item['charge_skill_value']; // 数値
                             $turn = $item['effect_turn'];        // ターン数
                             $turn_txt = $turn ? "{$turn}ターンの間" : "";
+                            $turn_txt_comma = $turn ? "{$turn}ターンの間、" : "";
                             $effect_text = "";
 
                             // 状態異常名のマップ
@@ -830,16 +834,16 @@ if ($charge_name || $charge_loop):
                                     $effect_text = "{$tgt_label}に{$attr_label}の{$dmg_val}ダメージを与える";
                                     break;
                                 case 'atk_buff':
-                                    $effect_text = "{$tgt_label}に{$turn_txt}ATK{$val}段階バフを付与";
+                                    $effect_text = "{$tgt_label}に{$turn_txt_comma}" . (function_exists('koto_get_buff_icon_html') ? koto_get_buff_icon_html('atk', 'buff', $val) : "ATK{$val}段階バフ");
                                     break;
                                 case 'atk_debuff':
-                                    $effect_text = "{$tgt_label}に{$turn_txt}ATK{$val}段階デバフを付与";
+                                    $effect_text = "{$tgt_label}に{$turn_txt_comma}" . (function_exists('koto_get_buff_icon_html') ? koto_get_buff_icon_html('atk', 'debuff', $val) : "ATK{$val}段階デバフ");
                                     break;
                                 case 'def_buff':
-                                    $effect_text = "{$tgt_label}に{$turn_txt}DEF{$val}段階バフを付与";
+                                    $effect_text = "{$tgt_label}に{$turn_txt_comma}" . (function_exists('koto_get_buff_icon_html') ? koto_get_buff_icon_html('def', 'buff', $val) : "DEF{$val}段階バフ");
                                     break;
                                 case 'def_debuff':
-                                    $effect_text = "{$tgt_label}に{$turn_txt}DEF{$val}段階デバフを付与";
+                                    $effect_text = "{$tgt_label}に{$turn_txt_comma}" . (function_exists('koto_get_buff_icon_html') ? koto_get_buff_icon_html('def', 'debuff', $val) : "DEF{$val}段階デバフ");
                                     break;
                                 case 'resistance': // 状態異常回復
                                     $res_list = $item['target_resistance'];
@@ -869,7 +873,7 @@ if ($charge_name || $charge_loop):
                                     $effect_text = "敵から受けるダメージを1回ダメージを無効化するバリアを展開";
                                     break;
                                 case 'crit_rate_buff':
-                                    $effect_text = "{$tgt_label}に{$turn_txt}クリティカル率{$val}段階バフを付与";
+                                    $effect_text = "{$tgt_label}に{$turn_txt_comma}" . (function_exists('koto_get_buff_icon_html') ? koto_get_buff_icon_html('crit', 'buff', $val) : "クリティカル率{$val}段階バフ");
                                     break;
                                 case 'limit_break':
                                     $effect_text = "{$tgt_label}のダメージ上限を{$turn_txt}{$val}上昇";

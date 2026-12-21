@@ -486,9 +486,11 @@ function get_koto_trait_text_from_row($row)
 
             $prefix = $per_unit_text ? $per_unit_text : '';
 
-            if (strpos($sub, 'buff') !== false) {
-                $param = (strpos($sub, 'atk') !== false) ? 'ATK' : 'DEF';
-                $effect_text = "{$timing}、{$prefix}{$target_simple}に{$turn_text}{$param}{$rate}段階バフを付与";
+            if (strpos((string) $sub, 'buff') !== false || strpos((string) $sub, 'debuff') !== false) {
+                $stat = (strpos((string) $sub, 'atk') !== false) ? 'atk' : ((strpos((string) $sub, 'crit') !== false) ? 'crit' : 'def');
+                $dir  = (strpos((string) $sub, 'debuff') !== false) ? 'debuff' : 'buff';
+                $icon_html = koto_get_buff_icon_html($stat, $dir, $rate);
+                $effect_text = "{$timing}、{$prefix}{$target_simple}に{$turn_text}{$icon_html}";
             } elseif ($sub === 'healling') {
                 $effect_text = "{$timing}、HPを{$rate}{$unit}回復";
             } elseif ($sub === 'status_healing') {
@@ -512,19 +514,19 @@ function get_koto_trait_text_from_row($row)
                 $c4 = $row['need_combo_forth'];
                 // if ($c1) $effect_text .= "【{$c1}｜{$c2}｜{$c3}｜{$c4}】コンボで自身のATKを【1｜2｜3｜4】段階バフ";
                 if ($c1) {
-                    $effect_text .= "自身を含むコンボ数に応じて以下のようにATKを強化"
+                    $effect_text .= "自身を含むコンボ数に応じて以下のように自身を強化"
                         . "<ul style=\"list-style: none;\">"
-                        . "<li>{$c1}コンボ：1段階UP</li>"
-                        . "<li>{$c2}コンボ：2段階UP</li>"
-                        . "<li>{$c3}コンボ：3段階UP</li>"
-                        . "<li>{$c4}コンボ：4段階UP</li>"
+                        . "<li>{$c1}コンボ：" . koto_get_buff_icon_html('atk', 'buff', 1) . "</li>"
+                        . "<li>{$c2}コンボ：" . koto_get_buff_icon_html('atk', 'buff', 2) . "</li>"
+                        . "<li>{$c3}コンボ：" . koto_get_buff_icon_html('atk', 'buff', 3) . "</li>"
+                        . "<li>{$c4}コンボ：" . koto_get_buff_icon_html('atk', 'buff', 4) . "</li>"
                         . "</ul>";
                 }
             } else {
                 $need = $row['need_combo'];
                 if ($core === 'healing_core') $effect_text = "自身を含む言葉で{$need}コンボ以上するとHPを{$rate}回復";
                 if ($core === 'attack_core') $effect_text = "自身を含む言葉で{$need}コンボ以上すると敵全体に{$rate}の無属性ダメージ";
-                if ($core === 'attack_buff_core') $effect_text = "自身を含む言葉で{$need}コンボ以上すると自身のATKを{$rate}段階UP";
+                if ($core === 'attack_buff_core') $effect_text = "自身を含む言葉で{$need}コンボ以上すると自身に" . koto_get_buff_icon_html('atk', 'buff', $rate);
             }
             break;
 
@@ -555,14 +557,14 @@ function get_koto_trait_text_from_row($row)
             $sub = $row['unique_buff'];
             switch ($sub) {
                 case 'gimmick_count':
-                    $effect_text = "実体化時に盤面に存在するギミックの数×{$rate}段階自身のATKを強化";
+                    $effect_text = "実体化時に盤面に存在するギミック1個につき自身に" . koto_get_buff_icon_html('atk', 'buff', $rate);
                     break;
                 case 'block_break':
-                    $effect_text = "実体化している間に、ブロックギミックが破壊された数×{$rate}段階自身のATKを強化";
+                    $effect_text = "実体化している間に、ブロックギミックが1個破壊されるごとに自身に" . koto_get_buff_icon_html('atk', 'buff', $rate);
                     break;
                 case 'passed_turn':
                     $max_buff = $rate * 4;
-                    $effect_text = "ドロー時、または自身が手札にいる場合はターン開始時に経過ターン数×{$rate}段階自身のATKを1ターンの間強化(最大{$max_buff}段階)。（例：０→１→２→３→４→３→２→１→０→……）";
+                    $effect_text = "ドロー時、または自身が手札にいる場合はターン開始時に1ターンの間、自身に経過ターン数×" . koto_get_buff_icon_html('atk', 'buff', $rate) . "（最大" . koto_get_buff_icon_html('atk', 'buff', $max_buff) . "）。（例：０→１→２→３→４→３→２→１→０→……）";
                     break;
             }
             break;
@@ -572,12 +574,12 @@ function get_koto_trait_text_from_row($row)
             $sub = $row['new_traits'];
             $new_map = ['support' => '応援', 'see_through' => '看破', 'assistance' => '援護', 'resonance' => '共鳴', 'poke' => '牽制'];
             $name = isset($new_map[$sub]) ? $new_map[$sub] : $sub;
-            $limit = $row['limit_break_rate'];
+            $limit = $row['limit_break_rate'] ?? '';
 
             if ($sub === 'see_through') {
-                $effect_text = "{$name}：敵全体に1ターンの間{$rate}段階デバフ、受けるダメージの上限+{$limit}を付与";
+                $effect_text = "{$name}：敵全体に1ターンの間、" . koto_get_buff_icon_html('def', 'debuff', $rate) . "、受けるダメージの上限+{$limit}を付与";
             } elseif ($sub === 'support') {
-                $effect_text = "{$name}：盤面の{$target_label}に{$rate}段階バフ";
+                $effect_text = "{$name}：盤面の{$target_label}に" . koto_get_buff_icon_html('atk', 'buff', $rate);
             } elseif ($sub === 'assistance') {
                 $effect_text = "{$name}：{$target_label}がすごわざを発動したとき、このコトダマンが盤面、手札にいないならわざを発動する";
             } elseif ($sub === 'resonance') {
@@ -598,7 +600,7 @@ function get_koto_trait_text_from_row($row)
                     $effect_text = "{$name}：自身と同じ文字のコトダマンが実体化している場合、これらのコトダマンの" . implode('+', $resonance_parts);
                 }
             } elseif ($sub === 'poke') {
-                $effect_text = "{$name}：敵全体に{$turn_text}{$rate}段階デバフを付与";
+                $effect_text = "{$name}：敵全体に{$turn_text}" . koto_get_buff_icon_html('def', 'debuff', $rate);
             }
             break;
 
@@ -687,9 +689,9 @@ function get_koto_trait_text_from_row($row)
             } elseif ($sub === 'ignore_disad') {
                 $effect_text = "不利属性に対して与えるダメージ、不利属性から受けるダメージが等倍になる";
             } elseif ($sub === 'kokusen') {
-                $effect_text = "黒閃：オーバークリティカルが発生するたび、自身にとくせい「ドロー時、２ターンの間自身ATK１段階UP」「ダメージ上限+500000」を付与する（累積可能）";
+                $effect_text = "黒閃：オーバークリティカルが発生するたび、自身にとくせい「ドロー時、2ターンの間、自身に" . koto_get_buff_icon_html('atk', 'buff', 1) . "」「ダメージ上限+500000」を付与する（累積可能）";
             } elseif ($sub === 'kyouwa') {
-                $effect_text = "協和：オーバークリティカルが発生するたび、自身にとくせい「ドロー時、２ターンの間自身のクリティカル発生率１段階UP」「弱点を突いた時のダメージ10%UP」「自身の文字が「む・お・ん」のとき威力５%UP」を付与する（累積可能）";
+                $effect_text = "協和：オーバークリティカルが発生するたび、自身にとくせい「ドロー時、2ターンの間、自身に" . koto_get_buff_icon_html('crit', 'buff', 1) . "」「弱点を突いた時のダメージ10%UP」「自身の文字が「む・お・ん」のとき威力5%UP」を付与する（累積可能）";
             } elseif ($sub === 'weak_discover') {
                 $effect_text = "このキャラを編成すると弱点が見えるようになる";
 
@@ -1346,7 +1348,8 @@ function get_koto_sugowaza_html($group_data, $condition_data = null, $skill_type
                         case 'pressure':
                             $debuffs = isset($item['pressure_debuff_count']) ? $item['pressure_debuff_count'] : '';
                             $debuffs = str_replace(',', '、', $debuffs);
-                            $effect_text = "{$target_name}に重圧{$eff_val}（敵ターン開始時に{$debuffs}段階デバフ）を付与";
+                            $debuff_icon = koto_get_buff_icon_html('def', 'debuff', $debuffs);
+                            $effect_text = "{$target_name}に重圧{$eff_val}（敵ターン開始時に{$debuff_icon}）を付与";
                             break;
                         case 'impersonation':
                             $effect_text = "ひとつ前の味方のすごわざを発動";
@@ -1363,13 +1366,13 @@ function get_koto_sugowaza_html($group_data, $condition_data = null, $skill_type
                         case 'def_buff':
                         case 'def_debuff':
                         case 'crit_rate_buff':
-                            $param = (strpos($eff_type, 'atk') !== false) ? 'ATK' : 'DEF';
-                            $param = (strpos($eff_type, 'crit_rate') !== false) ? 'クリティカル率' : $param;
-                            $prefix = (strpos($eff_type, 'debuff') === false) ? 'バフ' : 'デバフ';
+                            $stat = (strpos($eff_type, 'atk') !== false) ? 'atk' : ((strpos($eff_type, 'crit_rate') !== false) ? 'crit' : 'def');
+                            $dir  = (strpos($eff_type, 'debuff') === false) ? 'buff' : 'debuff';
+                            $icon_html = koto_get_buff_icon_html($stat, $dir, $eff_val);
                             if (strpos($target_name, '手札') !== false || strpos($target_name, '敵') !== false) {
-                                $effect_text = "{$target_name}に{$turn_text}{$param}{$eff_val}段階{$prefix}を付与";
+                                $effect_text = "{$target_name}に{$turn_text}{$icon_html}";
                             } else {
-                                $effect_text = "{$target_name}に{$param}{$eff_val}段階{$prefix}を付与";
+                                $effect_text = "{$target_name}に{$icon_html}";
                             }
                             break;
                         case 'taunt':
@@ -1786,7 +1789,7 @@ function get_koto_leader_skill_html($post_id = null, $is_back_count = false)
         } elseif ($ls_type === 'over_attack') {
             $buff_count = $pattern['buff_count'];
             $adjusted_target_text = str_replace('は', '', $target_text);
-            $effect_parts[] = "{$adjusted_target_text}の攻撃回数を記録する。１０回を超えると記録回数を１０回消費して以下の効果を発動する <br> 次のターン開始時、２ターンの間手札の{$adjusted_target_text}のATKを{$buff_count}段階バフ <br> この効果は１ターンに一度しか発動しない";
+            $effect_parts[] = "{$adjusted_target_text}の攻撃回数を記録する。１０回を超えると記録回数を１０回消費して以下の効果を発動する <br> 次のターン開始時、2ターンの間、手札の{$adjusted_target_text}に" . koto_get_buff_icon_html('atk', 'buff', $buff_count) . " <br> この効果は１ターンに一度しか発動しない";
             $target_text = '';
         } elseif ($ls_type === 'random_crit') {
             if (!empty($pattern['ls_status_loop'])) {
@@ -1816,7 +1819,7 @@ function get_koto_leader_skill_html($post_id = null, $is_back_count = false)
                 }
             }
             $adjusted_target_text = str_replace('は', '', $target_text);
-            $effect_parts[] = "コンボ数に応じて手札の{$adjusted_target_text}に次のターン開始時ATKバフを付与 <br> ８コンボ以上で２バフ、４コンボごとにバフ数が１ずつ増加する";
+            $effect_parts[] = "コンボ数に応じて手札の{$adjusted_target_text}に次のターン開始時" . koto_get_buff_icon_html('atk', 'buff', '') . " <br> 8コンボ以上で" . koto_get_buff_icon_html('atk', 'buff', 2) . "、4コンボごとにバフ数が1ずつ増加する";
             $target_text = '';
         } elseif ($ls_type === 'reflection') {
             if (!empty($pattern['ls_status_loop'])) {
@@ -2205,6 +2208,54 @@ function get_koto_blessing_card_html($blessing_loop, $is_ex = false, $post_id = 
 }
 
 /**
+ * バフ・デバフアイコンHTMLを生成する
+ *
+ * @param string          $stat      ステータス種別 ('atk' | 'def' | 'deff' | 'crit' | 'crit_rate')
+ * @param string          $direction 増減方向 ('buff' | 'debuff')
+ * @param int|string|null $value     段階数など（空文字・nullの場合はアイコンのみ出力）
+ * @return string 生成されたHTML
+ */
+function koto_get_buff_icon_html($stat, $direction = 'buff', $value = '')
+{
+    $stat_key = strtolower((string) $stat);
+    $stat_map = [
+        'atk'       => ['slug' => 'atk',  'label' => 'ATK'],
+        'def'       => ['slug' => 'deff', 'label' => 'DEF'],
+        'deff'      => ['slug' => 'deff', 'label' => 'DEF'],
+        'crit'      => ['slug' => 'crit', 'label' => 'クリティカル率'],
+        'crit_rate' => ['slug' => 'crit', 'label' => 'クリティカル率'],
+    ];
+    if (!isset($stat_map[$stat_key])) {
+        return '';
+    }
+
+    $dir_key   = (strtolower((string) $direction) === 'debuff') ? 'debuff' : 'buff';
+    $dir_label = ($dir_key === 'debuff') ? 'デバフ' : 'バフ';
+
+    $slug  = $stat_map[$stat_key]['slug'];
+    $label = $stat_map[$stat_key]['label'] . $dir_label;
+    static $upload_base_url = null;
+    if ($upload_base_url === null) {
+        $upload_dir = function_exists('wp_upload_dir') ? wp_upload_dir() : [];
+        $upload_base_url = !empty($upload_dir['baseurl'])
+            ? rtrim($upload_dir['baseurl'], '/')
+            : 'https://www.kotodaman-db.com/wp-content/uploads';
+    }
+    $url = $upload_base_url . '/2026/12/icon-' . $slug . '-' . $dir_key . '.png';
+
+    $img_tag = '<img src="' . esc_url($url) . '" alt="' . esc_attr($label) . '" class="buff-icon-img" width="29" height="29" loading="lazy">';
+
+    $val_str = ($value === null) ? '' : trim((string) $value);
+    if ($val_str === '') {
+        return '<span class="buff-icon-token">' . $img_tag . '</span>';
+    }
+
+    // 全角数字を半角数字に正規化
+    $val_str = mb_convert_kana($val_str, 'n', 'UTF-8');
+    return '<span class="buff-icon-token">' . $img_tag . '<span class="buff-icon-count">×' . esc_html($val_str) . '</span></span>';
+}
+
+/**
  * アイコン画像の自動置換関数
  * テキスト内の属性・種族名をアイコンのimgタグに置換する
  *
@@ -2226,6 +2277,7 @@ function koto_replace_icons($buffer)
     ];
 
     $ignore_patterns = [
+        '/<span\b[^>]*class=["\'][^"\']*\bbuff-icon-token\b[^"\']*["\'][^>]*>(?:<img\b[^>]*>)(?:<span\b[^>]*class=["\']buff-icon-count["\'][^>]*>.*?<\/span>)?<\/span>/us',
         '/<h1\b[^>]*>.*?<\/h1>/us',
         '/<([a-z0-9]+)\b[^>]*class=["\'][^"\']*(?:prev-post-title|next-post-title|entry-title|grid-char-name|tab-text|tab-link)[^"\']*["\'][^>]*>.*?<\/\1>/us',
         '/<title>.*?<\/title>/us',
@@ -2292,6 +2344,27 @@ function koto_replace_icons($buffer)
         $img_tag = '<img src="' . $icon_url . '" alt="' . $name . '種族" class="species-icon-img" width="29" height="29" loading="lazy">';
 
         return ($suffix === '・') ? $img_tag . '・' : $img_tag;
+    }, $buffer);
+
+    // ==========================================
+    // 2-5. バフ・デバフの自動置換処理（自由記述フォールバック）
+    // ==========================================
+    $pattern_buff = '/(ATK|攻撃力|攻撃|アタック|DEF|防御力|防御|ディフェンス|クリティカル発生率|クリティカル率|クリ率|クリティカル)(?:を)?([0-9０-９]+)段階\s*(バフ|デバフ|UP|アップ|強化|上昇|DOWN|ダウン|低下|減少)(?:を付与する|を付与)?/iu';
+    $buffer = preg_replace_callback($pattern_buff, function ($matches) {
+        $raw_stat = $matches[1];
+        $raw_val  = $matches[2];
+        $raw_dir  = $matches[3];
+
+        if (preg_match('/^(ATK|攻撃力|攻撃|アタック)$/iu', $raw_stat)) {
+            $stat = 'atk';
+        } elseif (preg_match('/^(DEF|防御力|防御|ディフェンス)$/iu', $raw_stat)) {
+            $stat = 'def';
+        } else {
+            $stat = 'crit';
+        }
+
+        $dir = preg_match('/^(デバフ|DOWN|ダウン|低下|減少)$/iu', $raw_dir) ? 'debuff' : 'buff';
+        return koto_get_buff_icon_html($stat, $dir, $raw_val);
     }, $buffer);
 
     // ==========================================
