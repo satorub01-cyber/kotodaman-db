@@ -1433,6 +1433,17 @@ function koto_preprocess_text($text, $category = '')
 
     // 改行コードを統一
     $text = str_replace(['\n', '\r', "\n", "\r"], "\n", $text);
+
+    // すごわざ発動条件（コトわざ条件含む）のOR区切り表現（or / OR / または / もしくは）を改行へ正規化してパート分割可能にする
+    if ($category === 'すごわざ発動条件') {
+        // 1) 空白・改行で挟まれた or / OR（英字前後でも確実に分割）
+        $text = preg_replace('/[、,，]*\s+or\s+[、,，]*/iu', "\n", $text);
+        // 2) 空白なしの or / OR（英単語中の "or" 誤爆を避けつつ、日本語・数字・省略記法末尾からの連接に対応）
+        $text = preg_replace('/([0-9][mc]|[^\x00-\x7F][tsei]|[^A-Za-z、,，])[、,，]*or(?![A-Za-z])[、,，]*/iu', "\${1}\n", $text);
+        // 3) 日本語のOR接続詞（または / もしくは）
+        $text = preg_replace('/[、,，\s]*(?:または|もしくは)[、,，\s]*/u', "\n", $text);
+    }
+
     $text = str_replace(' ', '', $text);
 
     // 「キャラ名」【1234】 / 「キャラ名」【id:1234】 / 「キャラ名」【self】 のように閉じ鉤括弧直後にIDタグがある場合は内側へ正規化

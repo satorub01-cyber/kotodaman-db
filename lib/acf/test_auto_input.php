@@ -192,6 +192,8 @@ $tests = [
         '「あ」からはじまる「ん」でおわる5文字以上',
         // 8. 連続引用「」「」による複数文字列（「こう」「ごう」等）の非分割保持
         '「こう」「ごう」「そう」「とう」「どう」「ほう」を含む6文字以上',
+        // 9. OR区切り表現（or連結）による複数条件グループ分割
+        '4文字以上or2文字以上10コンボ以上',
     ],
     '祝福' => [
         // 1. タイプ1（テンプレート注入：★6通常、複数キラー対象属性・種族のインデックス付き配列展開）
@@ -1496,6 +1498,93 @@ if (function_exists('koto_mcp_detect_auto_input_warnings')) {
 
 if (!$test_mode && $frieren_regression_passed === $frieren_regression_total) {
     echo sprintf("[PASS] %-18s : %d / %d passed\n", '2026-12-19フリーレン', $frieren_regression_passed, $frieren_regression_total);
+}
+
+// =========================================================
+// すごわざ発動条件 OR区切り表現の構造検証
+// =========================================================
+$sugo_or_total = 0;
+$sugo_or_passed = 0;
+$sugo_or_expected = [
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 4],
+        ],
+    ],
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 2],
+            ['sugo_cond_type' => 'combo', 'sugo_cond_val' => 10],
+        ],
+    ],
+];
+$sugo_or_cases = [
+    '4文字以上or2文字以上10コンボ以上',
+    '4文字以上 or 2文字以上10コンボ以上',
+    '4文字以上ＯＲ2文字以上10コンボ以上',
+    '4文字以上、または2文字以上10コンボ以上',
+    '4文字以上もしくは2文字以上10コンボ以上',
+    '4mor2m10c',
+    '4m or 2m10c',
+];
+foreach ($sugo_or_cases as $sugo_or_case) {
+    $total_count++;
+    $sugo_or_total++;
+    $res = koto_parse_text_by_type($sugo_or_case, 'すごわざ発動条件', $grouped_csv, 'auto_input_sugowaza_condition');
+    if ($res === $sugo_or_expected) {
+        $passed_count++;
+        $sugo_or_passed++;
+    } else {
+        $failed_cases[] = sprintf('[すごわざOR区切り] 構造不一致 (%s): %s', $sugo_or_case, json_encode($res, JSON_UNESCAPED_UNICODE));
+    }
+}
+
+// 連続引用併用ケース
+$total_count++;
+$sugo_or_total++;
+$sugo_or_quoted_case = '「こう」「ごう」を含む4文字以上or2文字以上10コンボ以上';
+$sugo_or_quoted_expected = [
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_contain', 'sugo_cond_val' => 'こう,ごう'],
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 4],
+        ],
+    ],
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 2],
+            ['sugo_cond_type' => 'combo', 'sugo_cond_val' => 10],
+        ],
+    ],
+];
+$sugo_or_quoted_res = koto_parse_text_by_type($sugo_or_quoted_case, 'すごわざ発動条件', $grouped_csv, 'auto_input_sugowaza_condition');
+if ($sugo_or_quoted_res === $sugo_or_quoted_expected) {
+    $passed_count++;
+    $sugo_or_passed++;
+} else {
+    $failed_cases[] = sprintf('[すごわざOR区切り] 連続引用併用ケースの構造不一致: %s', json_encode($sugo_or_quoted_res, JSON_UNESCAPED_UNICODE));
+}
+
+// MCP未解析警告ゼロチェック
+if (function_exists('koto_mcp_detect_auto_input_warnings')) {
+    $total_count++;
+    $sugo_or_total++;
+    $GLOBALS['koto_last_auto_input_warnings'] = [];
+    $sugo_warn_input = ['auto_input_sugowaza_condition' => '4文字以上or2文字以上10コンボ以上'];
+    $sugo_warn_parsed = [
+        'auto_input_sugowaza_condition' => koto_parse_text_by_type($sugo_warn_input['auto_input_sugowaza_condition'], 'すごわざ発動条件', $grouped_csv, 'auto_input_sugowaza_condition'),
+    ];
+    $sugo_detected_warnings = koto_mcp_detect_auto_input_warnings($sugo_warn_input, $sugo_warn_parsed, $grouped_csv);
+    if (empty($sugo_detected_warnings)) {
+        $passed_count++;
+        $sugo_or_passed++;
+    } else {
+        $failed_cases[] = '[すごわざOR区切り] MCP未解析警告が発生しました: ' . implode(' / ', $sugo_detected_warnings);
+    }
+}
+
+if (!$test_mode && $sugo_or_passed === $sugo_or_total) {
+    echo sprintf("[PASS] %-18s : %d / %d passed\n", 'すごわざOR区切り', $sugo_or_passed, $sugo_or_total);
 }
 
 if (!$test_mode) {
