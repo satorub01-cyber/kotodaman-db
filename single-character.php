@@ -805,6 +805,30 @@ if ($charge_name || $charge_loop):
                                 case 'healing':
                                     $effect_text = "HPを{$val}回復";
                                     break;
+                                case 'attack':
+                                    $raw_attr = $item['attack_atr'] ?? ($item['attack_attr'] ?? null);
+                                    if (is_array($raw_attr)) {
+                                        $raw_attr = reset($raw_attr);
+                                    }
+                                    $attr_name = '';
+                                    if (is_object($raw_attr) && isset($raw_attr->name)) {
+                                        $attr_name = $raw_attr->name;
+                                    } elseif (is_numeric($raw_attr) && (int)$raw_attr > 0) {
+                                        $attr_term = get_term((int)$raw_attr, 'attribute');
+                                        if ($attr_term && !is_wp_error($attr_term)) {
+                                            $attr_name = $attr_term->name;
+                                        }
+                                    } elseif (is_string($raw_attr)) {
+                                        $attr_name = $raw_attr;
+                                    }
+                                    $attr_name = trim((string)$attr_name);
+                                    if ($attr_name !== '' && mb_substr($attr_name, -2) !== '属性') {
+                                        $attr_name .= '属性';
+                                    }
+                                    $attr_label = $attr_name !== '' ? esc_html($attr_name) : '無属性';
+                                    $dmg_val = esc_html((string)$val);
+                                    $effect_text = "{$tgt_label}に{$attr_label}の{$dmg_val}ダメージを与える";
+                                    break;
                                 case 'atk_buff':
                                     $effect_text = "{$tgt_label}に{$turn_txt}ATK{$val}段階バフを付与";
                                     break;

@@ -2686,6 +2686,7 @@
                     },
                     "choices": {
                         "healing": "回復",
+                        "attack": "攻撃",
                         "atk_buff": "攻撃バフ",
                         "atk_debuff": "攻撃デバフ",
                         "crit_rate_buff": "クリティカル率バフ",
@@ -3097,6 +3098,11 @@
                                 "field": "field_6956222c21195",
                                 "operator": "!=",
                                 "value": "resistance"
+                            },
+                            {
+                                "field": "field_6956222c21195",
+                                "operator": "!=",
+                                "value": "attack"
                             }
                         ]
                     ],
@@ -3111,6 +3117,44 @@
                     "placeholder": "",
                     "prepend": "",
                     "append": "",
+                    "parent_repeater": "field_6956221321194"
+                },
+                {
+                    "key": "field_6b2922bf7e978",
+                    "label": "攻撃属性",
+                    "name": "attack_atr",
+                    "aria-label": "",
+                    "type": "taxonomy",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": [
+                        [
+                            {
+                                "field": "field_6956222c21195",
+                                "operator": "==",
+                                "value": "attack"
+                            }
+                        ]
+                    ],
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "taxonomy": "attribute",
+                    "add_term": 0,
+                    "save_terms": 0,
+                    "load_terms": 0,
+                    "return_format": "object",
+                    "field_type": "radio",
+                    "allow_null": 0,
+                    "acfe_bidirectional": {
+                        "acfe_bidirectional_enabled": "0"
+                    },
+                    "allow_in_bindings": 0,
+                    "bidirectional": 0,
+                    "multiple": 0,
+                    "bidirectional_target": [],
                     "parent_repeater": "field_6956221321194"
                 }
             ]
@@ -3175,7 +3219,7 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": 1,
     "ai_description": "",
     "acfe": {
         "autosync": [
@@ -3188,5 +3232,5 @@
             }
         ]
     },
-    "modified": 1781886987
+    "modified": 1797858045
 }
