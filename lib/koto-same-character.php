@@ -232,7 +232,45 @@ function koto_same_char_scopes_from_work_ids(array $work_ids)
 }
 
 /**
+ * same_character_name トークンを通常トークンと強制オリジナル（orig:〇〇）トークンに分離する
+ *
+ * 大文字小文字無視・半角/全角コロン対応・コロン前後空白許容。コロン以降が空のものは無視する。
+ *
+ * @param string[] $alias_parts
+ * @return array{normal:string[], orig:string[]}
+ */
+function koto_same_char_split_alias_tokens(array $alias_parts)
+{
+    $normal = [];
+    $orig = [];
+
+    foreach ($alias_parts as $raw_token) {
+        $token = koto_same_char_trim_token($raw_token);
+        if ($token === '') {
+            continue;
+        }
+
+        if (preg_match('/^orig\s*[:：]\s*(.*)$/iu', $token, $matches)) {
+            $orig_token = koto_same_char_trim_token($matches[1]);
+            if ($orig_token !== '') {
+                $orig[] = $orig_token;
+            }
+        } else {
+            $normal[] = $token;
+        }
+    }
+
+    return [
+        'normal' => array_values(array_unique($normal)),
+        'orig'   => array_values(array_unique($orig)),
+    ];
+}
+
+/**
  * name_ruby / same_character_name パーツと作品IDからインデックスキー一覧を生成する
+ *
+ * same_character_name に `orig:〇〇` が含まれる場合、そのトークンは event スコープに関係なく
+ * `orig:〇〇` として登録し、コラボキャラの name_ruby 側に同名が含まれていればコラボ側キーを抑止する。
  *
  * @param string[] $ruby_parts
  * @param string[] $alias_parts
@@ -241,20 +279,40 @@ function koto_same_char_scopes_from_work_ids(array $work_ids)
  */
 function koto_same_char_build_post_keys(array $ruby_parts, array $alias_parts, array $work_ids)
 {
-    $tokens = array_values(array_unique(array_merge($ruby_parts, $alias_parts)));
-    if (empty($tokens)) {
-        return [];
-    }
+    $split_aliases = koto_same_char_split_alias_tokens($alias_parts);
+    $normal_aliases = $split_aliases['normal'];
+    $orig_aliases = $split_aliases['orig'];
+    $orig_set = array_fill_keys($orig_aliases, true);
 
     $scopes = koto_same_char_scopes_from_work_ids($work_ids);
+    $is_collab = !empty($work_ids);
     $keys = [];
-    foreach ($scopes as $scope) {
-        foreach ($tokens as $token) {
+
+    if ($is_collab) {
+        $scoped_ruby = array_filter($ruby_parts, static function ($t) use ($orig_set) {
+            return !isset($orig_set[$t]);
+        });
+        $scoped_tokens = array_values(array_unique(array_merge($scoped_ruby, $normal_aliases)));
+        foreach ($scopes as $scope) {
+            foreach ($scoped_tokens as $token) {
+                $token = koto_same_char_trim_token($token);
+                if ($token === '') {
+                    continue;
+                }
+                $keys[] = $scope . ':' . $token;
+            }
+        }
+        foreach ($orig_aliases as $orig_token) {
+            $keys[] = 'orig:' . $orig_token;
+        }
+    } else {
+        $all_tokens = array_values(array_unique(array_merge($ruby_parts, $normal_aliases, $orig_aliases)));
+        foreach ($all_tokens as $token) {
             $token = koto_same_char_trim_token($token);
             if ($token === '') {
                 continue;
             }
-            $keys[] = $scope . ':' . $token;
+            $keys[] = 'orig:' . $token;
         }
     }
 
@@ -316,14 +374,40 @@ function koto_same_char_build_alias_groups_from_rows(array $rows)
             continue;
         }
 
+        $split_aliases = koto_same_char_split_alias_tokens($alias_parts);
+        $normal_aliases = $split_aliases['normal'];
+        $orig_aliases = $split_aliases['orig'];
+        $orig_set = array_fill_keys($orig_aliases, true);
         $base_token = $ruby_parts[0];
+
         foreach ($scopes as $scope) {
-            $base_key = $scope . ':' . $base_token;
-            foreach ($alias_parts as $alias_token) {
-                if ($alias_token === '' || $alias_token === $base_token) {
-                    continue;
+            if ($scope === 'orig') {
+                $base_key = 'orig:' . $base_token;
+                $all_aliases = array_values(array_unique(array_merge($normal_aliases, $orig_aliases)));
+                foreach ($all_aliases as $alias_token) {
+                    if ($alias_token === '' || $alias_token === $base_token) {
+                        continue;
+                    }
+                    $union($base_key, 'orig:' . $alias_token);
                 }
-                $union($base_key, $scope . ':' . $alias_token);
+            } else {
+                if (!isset($orig_set[$base_token])) {
+                    $base_key = $scope . ':' . $base_token;
+                    foreach ($normal_aliases as $alias_token) {
+                        if ($alias_token === '' || $alias_token === $base_token) {
+                            continue;
+                        }
+                        $union($base_key, $scope . ':' . $alias_token);
+                    }
+                } else {
+                    $base_key = 'orig:' . $base_token;
+                    foreach ($orig_aliases as $orig_token) {
+                        if ($orig_token === '' || $orig_token === $base_token) {
+                            continue;
+                        }
+                        $union($base_key, 'orig:' . $orig_token);
+                    }
+                }
             }
         }
     }
