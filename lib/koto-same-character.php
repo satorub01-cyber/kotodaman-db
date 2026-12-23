@@ -75,6 +75,18 @@ function koto_same_char_parse_name_ruby($raw)
 }
 
 /**
+ * 値にタッグ区切り（＆ / &）が含まれるか判定する
+ *
+ * @param mixed $raw 生の name_ruby または same_character_name 値
+ * @return bool
+ */
+function koto_same_char_has_tag_separator($raw)
+{
+    $str = is_array($raw) ? implode("\n", $raw) : (string) $raw;
+    return preg_match('/[＆&]/u', $str) === 1;
+}
+
+/**
  * same_character_name を「＆」「&」「,」「、」「改行」区切りで分割・正規化して返す
  *
  * @param mixed $raw 生の same_character_name 値（文字列または配列）
@@ -325,9 +337,9 @@ function koto_same_char_build_post_keys(array $ruby_parts, array $alias_parts, a
  * Union-Find を使い、単体キャラの name_ruby と same_character_name から
  * スコープ別の同義語グループ逆引きマップを構築する
  *
- * タッグキャラ（count(ruby_parts) !== 1）は連鎖爆発防止のためリンク生成元にはしない。
+ * タッグキャラ（count(ruby_parts) !== 1 または is_tag === true）は連鎖爆発防止のためリンク生成元にはしない。
  *
- * @param array<int, array{ruby_parts:string[], alias_parts:string[], scopes:string[]}> $rows
+ * @param array<int, array{ruby_parts:string[], alias_parts:string[], scopes:string[], is_tag?:bool}> $rows
  * @return array<string, string[]> 各キーから同義語グループ全体（ソート済）へのマップ
  */
 function koto_same_char_build_alias_groups_from_rows(array $rows)
@@ -369,8 +381,9 @@ function koto_same_char_build_alias_groups_from_rows(array $rows)
         $ruby_parts = $row['ruby_parts'] ?? [];
         $alias_parts = $row['alias_parts'] ?? [];
         $scopes = $row['scopes'] ?? [];
+        $is_tag = !empty($row['is_tag']);
 
-        if (count($ruby_parts) !== 1 || empty($alias_parts) || empty($scopes)) {
+        if ($is_tag || count($ruby_parts) !== 1 || empty($alias_parts) || empty($scopes)) {
             continue;
         }
 
@@ -762,7 +775,8 @@ function koto_same_char_rebuild_alias_map()
 
             $ruby_parts = koto_same_char_parse_name_ruby($ruby_raw);
             $alias_parts = koto_same_char_parse_same_character_name($alias_raw);
-            if (count($ruby_parts) !== 1 || empty($alias_parts)) {
+            $is_tag = koto_same_char_has_tag_separator($alias_raw);
+            if ($is_tag || count($ruby_parts) !== 1 || empty($alias_parts)) {
                 continue;
             }
 
@@ -783,6 +797,7 @@ function koto_same_char_rebuild_alias_map()
                 'ruby_parts'  => $ruby_parts,
                 'alias_parts' => $alias_parts,
                 'scopes'      => $scopes,
+                'is_tag'      => $is_tag,
             ];
         }
 
