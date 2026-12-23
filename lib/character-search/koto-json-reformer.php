@@ -1060,8 +1060,33 @@ function koto_render_json_reform_page()
         }
     }
 
+    // 同キャラ判定インデックス一括構築ボタンが押された時の処理
+    if (isset($_POST['rebuild_koto_same_char_index']) && check_admin_referer('koto_rebuild_same_char_action', 'koto_rebuild_same_char_nonce')) {
+        if (!function_exists('koto_same_char_rebuild_all_index')) {
+            $message = '<div class="notice notice-error"><p>同キャラ判定モジュールが読み込まれていません。</p></div>';
+        } else {
+            $sc_result = koto_same_char_rebuild_all_index();
+            if (!empty($sc_result['success'])) {
+                $message = '<div class="updated"><p>'
+                    . '同キャラ判定インデックスを一括構築しました。'
+                    . ' 処理キャラ数: ' . intval($sc_result['processed'] ?? 0) . '件'
+                    . ' / 登録キー数: ' . intval($sc_result['keys_written'] ?? 0) . '件'
+                    . ' / 同義語キー数: ' . intval($sc_result['alias_keys'] ?? 0) . '件'
+                    . ' / 実行時間: ' . esc_html(number_format((float) ($sc_result['elapsed_sec'] ?? 0), 2)) . '秒'
+                    . ' / ピークメモリ: ' . esc_html(koto_json_reform_format_bytes((int) ($sc_result['peak_memory'] ?? 0)))
+                    . '</p></div>';
+            } else {
+                $sc_error = $sc_result['error'] ?? '同キャラ判定インデックスの再構築に失敗しました。';
+                $message = '<div class="notice notice-error"><p>' . esc_html($sc_error) . '</p></div>';
+            }
+        }
+    }
+
     $search_stats = get_option('koto_search_json_last_regen_stats', []);
     $missing_stats = get_option('koto_missing_info_json_last_regen_stats', []);
+    $same_char_stats = defined('KOTO_SAME_CHAR_INDEX_STATS_OPTION')
+        ? get_option(KOTO_SAME_CHAR_INDEX_STATS_OPTION, [])
+        : [];
     $search_meta = koto_json_reform_file_meta($json_file_path);
     $missing_meta = koto_json_reform_file_meta($missing_json_file_path);
 
@@ -1107,6 +1132,27 @@ function koto_render_json_reform_page()
         echo '</ul>';
     } else {
         echo '<p style="color: green;">未入力JSONファイルが未生成です。</p>';
+    }
+
+    echo '<hr>';
+    echo '<h2>同キャラ判定インデックス</h2>';
+    echo '<p>キャラクター詳細ページの「同キャラクター」表示（<code>same_character_name</code> 統合・コラボ作品別分離・単体キャラ推移エイリアス）に使用するインデックス（<code>_koto_same_char_key</code> および同義語マップ）を一括構築します。</p>';
+    echo '<form method="post" action="">';
+    wp_nonce_field('koto_rebuild_same_char_action', 'koto_rebuild_same_char_nonce');
+    echo '<p>';
+    echo '<input type="submit" name="rebuild_koto_same_char_index" class="button button-secondary" value="同キャラ判定インデックスを一括構築">';
+    echo '</p>';
+    echo '</form>';
+    if (is_array($same_char_stats) && !empty($same_char_stats['built_at'])) {
+        echo '<ul>';
+        echo '<li>最終構築日時: ' . esc_html(wp_date('Y-m-d H:i:s', (int) $same_char_stats['built_at'])) . '</li>';
+        echo '<li>処理キャラ数: ' . intval($same_char_stats['processed'] ?? 0) . '件</li>';
+        echo '<li>登録キー数: ' . intval($same_char_stats['keys_written'] ?? 0) . '件</li>';
+        echo '<li>同義語キー数: ' . intval($same_char_stats['alias_keys'] ?? 0) . '件</li>';
+        echo '<li>実行時間: ' . esc_html(number_format((float) ($same_char_stats['elapsed_sec'] ?? 0), 2)) . '秒</li>';
+        echo '</ul>';
+    } else {
+        echo '<p>同キャラ判定インデックスはまだ一括構築されていません（詳細ページ初回アクセス時に自動構築されますが、事前実行を推奨します）。</p>';
     }
     echo '</div>';
 }

@@ -513,6 +513,9 @@ ACF フィールド定義の歴史的経緯により、以下のキー名タイ�
   |buff_counts_hand|int|6|すごわざのみと、すごわざ＋各凸での手札バフ||
   |debuff_counts|int|6|すごわざのみと、すごわざ＋各凸でのデバフ||
   |name_ruby|str||キャラ名(並べ替え用)||
+  |same_character_name|str||同キャラ判定用の追加名義（`＆`/`&`/`,`/`、`/改行区切り）||
+  |same_char_is_collab|bool||`event` の `collaboration` 配下（コラボキャラ）判定||
+  |same_char_work_ids|int[]||`collaboration` 直下の子タームID配列（直接付与のみは `[0]`、オリジナルは `[]`）||
   |cv|str||声優名||
   |acquisition|str||ガチャ産かその他||
   |max_ls_hp|int||最大リーダーhp倍率(並べ替え用)||
@@ -669,6 +672,14 @@ ACF フィールド定義の歴史的経緯により、以下のキー名タイ�
 |_trait_tags_str_1|str|簡易わざ/とくせい検索用|
 |_trait_tags_str_2|str|簡易わざ/とくせい検索用|
 |_trait_tags_str_blessing|str|簡易わざ/とくせい検索用|
+
+## 同キャラクター判定インデックス（`lib/koto-same-character.php`）
+|保存先|種別|役割・仕様|
+|---|---|---|
+|`_koto_same_char_key`|postmeta（複数行）|`orig:{token}` / `collab:{work_term_id}:{token}` 形式の生判定キー。`name_ruby`（`＆`/`&` 区切り）と `same_character_name`（`＆`/`&`/`,`/`、`/改行区切り）を統合して保存。`event` スラッグ `collaboration` 直下子ターム（孫以降も親を辿って解決）でコラボ作品別に完全分離し、ルート直接付与のみは `collab:0` としてオリジナル（`orig`）と分離。|
+|`koto_same_char_alias_map`|option（`autoload = 'no'`）|単体キャラ（`name_ruby` 分割後1パーツ）の `name_ruby` と `same_character_name` を同一スコープ内で Union-Find 連結した同義語グループ逆引きマップ（タッグキャラは連鎖爆発防止のためリンク生成元に含めないが、検索時のキー展開対象にはなる）。|
+|`koto_same_char_cache_ver`|option（`autoload = 'yes'`）|Transient キャッシュキー `koto_same_chars_v{$ver}_{$post_id}` の全体バージョン番号。ターム構造変更・一括再構築時にインクリメントして O(1) 無効化。|
+|`koto_same_char_index_stats`|option（`autoload = 'no'`）|一括構築統計（構築日時・処理キャラ数・登録キー数・同義語キー数・実行時間・ピークメモリ）。|
 
 # 関数の概要
 |関数名|引数|型|戻り値|型|副作用|

@@ -1267,90 +1267,13 @@ if (function_exists('display_koto_damage_calculator')) {
 //  同キャラクター表示エリア
 // ==============================================
 $current_id = get_the_ID();
-// $same_char_cache_key = 'koto_same_chars_' . $current_id;
-// $same_char_ids = get_transient($same_char_cache_key);
-$same_char_ids = false; // キャッシュを無効化して常に最新の情報を取得するように変更
-if (false === $same_char_ids) {
-    $same_char_ids = [];
-
-    // $all_fields または get_post_meta を使用して取得
-    $name_ruby_raw = $all_fields['name_ruby'] ?? get_post_meta($current_id, 'name_ruby', true);
-    $name_ruby = is_array($name_ruby_raw) ? implode('＆', $name_ruby_raw) : (string)$name_ruby_raw;
-
-    if (!empty(trim($name_ruby))) {
-        // 全角・半角の「&」を統一して配列に分割し、空要素を除去
-        $name_ruby_normalized = str_replace('&', '＆', $name_ruby);
-        $parts = array_values(array_filter(array_map('trim', explode('＆', $name_ruby_normalized))));
-
-        if (!empty($parts)) {
-            // 1. 部分一致(LIKE)で広めに取得
-            $meta_query = ['relation' => 'OR'];
-            foreach ($parts as $part) {
-                if (empty($part)) continue;
-                $meta_query[] = [
-                    'key'     => 'name_ruby',
-                    'value'   => $part,
-                    'compare' => 'LIKE',
-                ];
-            }
-
-            if (count($meta_query) > 1) {
-                // meta_keyをrelease_dateにしてソートすると、release_dateがない記事が除外されてしまうため、一旦すべて取得
-                $candidate_ids = get_posts([
-                    'post_type'      => 'character',
-                    'posts_per_page' => -1,
-                    'post__not_in'   => [$current_id],
-                    'fields'         => 'ids',
-                    'meta_query'     => $meta_query,
-                ]);
-
-                // 2. PHP側で「完全一致」か「＆区切りの完全一致」かを厳密に判定しつつ、実装日とIDを保持
-                $matched_chars = [];
-                if (!empty($candidate_ids)) {
-                    foreach ($candidate_ids as $cid) {
-                        $c_ruby_raw = get_post_meta($cid, 'name_ruby', true);
-                        $c_ruby = is_array($c_ruby_raw) ? implode('＆', $c_ruby_raw) : (string)$c_ruby_raw;
-
-                        $c_ruby_normalized = str_replace('&', '＆', $c_ruby);
-                        $c_parts = array_values(array_filter(array_map('trim', explode('＆', $c_ruby_normalized))));
-
-                        // パーツ同士で1つでも完全一致するものがあれば「同キャラ」
-                        $intersect = array_intersect($parts, $c_parts);
-                        if (!empty($intersect)) {
-                            // ソート用に実装日を取得
-                            $release_date = get_post_meta($cid, 'release_date', true);
-                            $matched_chars[] = [
-                                'id'   => $cid,
-                                'date' => $release_date ?: '9999-12-31', // 取得できない場合は末尾へ
-                            ];
-                        }
-                    }
-                }
-
-                // 3. 実装日の古い順（ASC）にソート
-                if (!empty($matched_chars)) {
-                    usort($matched_chars, function ($a, $b) {
-                        if ($a['date'] === $b['date']) {
-                            return $a['id'] <=> $b['id']; // 日付が同じならID順
-                        }
-                        return $a['date'] <=> $b['date'];
-                    });
-
-
-                    // 最大15体を抽出
-                    foreach (array_slice($matched_chars, 0, 15) as $char) {
-                        $same_char_ids[] = $char['id'];
-                    }
-                }
-            }
-        }
-    }
-    // 取得したIDリストを1日間（86400秒）キャッシュ
-    // set_transient($same_char_cache_key, $same_char_ids, DAY_IN_SECONDS);
-}
+$same_char_ids = function_exists('koto_get_same_character_ids')
+    ? koto_get_same_character_ids($current_id, 15, $all_fields)
+    : [];
 
 // --- HTML出力 ---
 if (!empty($same_char_ids)):
+    _prime_post_caches($same_char_ids, false, true);
 ?>
     <div class="detail-section-part" style="margin-top: 40px;">
         <h4 class="sub-section-title">同キャラクター</h4>

@@ -27,7 +27,28 @@
             "aria-label": "",
             "type": "text",
             "instructions": "並べ替え用です。特性で追加されたものでない文字が頭文字に来るようにしてください。\r\n例：ましろ、だせっと、えいゆう　など",
-            "required": 1,
+            "required": 0,
+            "conditional_logic": 0,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "maxlength": "",
+            "allow_in_bindings": 0,
+            "placeholder": "",
+            "prepend": "",
+            "append": ""
+        },
+        {
+            "key": "field_6b2b3d97eb20b",
+            "label": "同一キャラ判定用",
+            "name": "same_character_name",
+            "aria-label": "",
+            "type": "text",
+            "instructions": "並べ替え用です。特性で追加されたものでない文字が頭文字に来るようにしてください。\r\n例：ましろ、だせっと、えいゆう　など",
+            "required": 0,
             "conditional_logic": 0,
             "wrapper": {
                 "width": "",
@@ -1128,7 +1149,7 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": 1,
     "ai_description": "",
     "acfe": {
         "autosync": [
@@ -1141,5 +1162,5 @@
             }
         ]
     },
-    "modified": 1792079785
+    "modified": 1797995978
 }

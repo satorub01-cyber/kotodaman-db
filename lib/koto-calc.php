@@ -190,6 +190,9 @@ function get_character_spec_data($post_id)
         'buff_counts_hand'   => array_fill(0, 6, 0),
         'debuff_counts' => array_fill(0, 6, 0),
         'name_ruby'     => '',
+        'same_character_name' => '',
+        'same_char_is_collab' => false,
+        'same_char_work_ids'  => [],
         'cv'            => '',
         'acquisition'   => '', //入手場所
         'max_ls_hp'     => 0,
@@ -230,6 +233,15 @@ function get_character_spec_data($post_id)
         'trait_search_tags_blessing' => [], // ★追加
     ];
     $data['name_ruby'] = get_field('name_ruby', $post_id) ?: '';
+    $same_char_name_raw = get_field('same_character_name', $post_id);
+    $data['same_character_name'] = is_array($same_char_name_raw)
+        ? implode('＆', $same_char_name_raw)
+        : (string) ($same_char_name_raw ?: '');
+    if (function_exists('koto_same_char_resolve_post_work_ids')) {
+        $work_ids = koto_same_char_resolve_post_work_ids($post_id);
+        $data['same_char_work_ids'] = $work_ids;
+        $data['same_char_is_collab'] = !empty($work_ids);
+    }
     $data['cv'] = get_field('voice_actor', $post_id) ?: '';
     if (strpos($data['cv'], '%') !== false) {
         $parts = explode('%', $data['cv']);
@@ -1071,6 +1083,10 @@ function on_save_character_specs($post_id)
         error_log('JSON Encode Error for Post ' . $post_id . ': ' . json_last_error_msg());
     }
     update_post_meta($post_id, '_spec_json', $json_output);
+
+    if (function_exists('koto_same_char_sync_post')) {
+        koto_same_char_sync_post($post_id);
+    }
 }
 
 // TODO火力指数計算見直し

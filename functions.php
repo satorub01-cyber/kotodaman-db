@@ -22,6 +22,9 @@ require_once $theme_dir . '/lib/koto-variables.php';
 // コトダマン共通ヘルパー関数（表示・タクソノミー・偏差値計算）
 require_once $theme_dir . '/lib/koto-helpers.php';
 
+// 同キャラクター判定・インデックス管理
+require_once $theme_dir . '/lib/koto-same-character.php';
+
 // キャラクター検索モジュール
 require_once $theme_dir . '/lib/character-search/koto-search.php';
 require_once $theme_dir . '/lib/character-search/chara-list-functions.php';

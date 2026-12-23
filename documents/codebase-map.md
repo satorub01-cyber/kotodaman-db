@@ -90,6 +90,7 @@ flowchart TD
 | `lib/koto-damage-rate-calc.php` | わざ・すごわざの火力指数（ATK倍率・キラー・バフデバフ）を算出する計算エンジン。 | `koto-calc.php` から呼び出し |
 | `lib/koto-variables.php` | 属性、種族、状態異常、とくせい検索タグの日本語名マッピング（`koto_get_trait_search_label_map()`）等の定数定義。 | 検索タグ新設時にラベルを追記 |
 | `lib/koto-helpers.php` | 全域で使われる共通ユーティリティ（文字列処理、配列整形等）。 | |
+| `lib/koto-same-character.php` | 同キャラクター判定・インデックス管理。`name_ruby` ＋ `same_character_name` 統合、単体キャラ Union-Find 推移エイリアス（タッグ連鎖爆発防止）、`event` スラッグ `collaboration` 直下子タームIDによるコラボ作品別分離、`_koto_same_char_key` とバージョン付き Transient キャッシュの同期・一括構築（チャンクSQL `LIMIT 500`）。 | `functions.php`・`koto-calc.php`・`single-character.php`・`koto-json-reformer.php` と連携 |
 
 ### ② キャラクター検索モジュール（`lib/character-search/`）
 | ファイルパス | 責務・主要関数 | 備考 |
