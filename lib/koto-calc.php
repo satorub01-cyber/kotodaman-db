@@ -1957,12 +1957,16 @@ function _parse_sugo_condition($cond_data)
                 ];
             }
         }
-        // ACF上の歴史的タイポ 'get_palce' に対応するためのフォールバック取得（default / blessing / ex_blessing）
-        $get_place = $pattern['get_place'] ?? $pattern['get_palce'] ?? 'default';
-        // 必要ポイントフィールド（need_blessing_point）は通常祝福・EX祝福の両方で共有する
-        $need_point = !empty($pattern['need_blessing_point']) && is_numeric($pattern['need_blessing_point'])
-            ? (int)$pattern['need_blessing_point']
-            : ($pattern['need_blessing_point'] ?? 0);
+        // ACF上の歴史的タイポ 'get_palce' に対応するためのフォールバック取得（default / blessing / ex_blessing / trait1 / trait2）
+        $get_place = !empty($pattern['get_place']) ? $pattern['get_place'] : (!empty($pattern['get_palce']) ? $pattern['get_palce'] : 'default');
+        if ($get_place === 'ex-blessing') {
+            $get_place = 'ex_blessing';
+        }
+        // 必要ポイントフィールド（need_blessing_point）は通常祝福・EX祝福の両方で共有する（default / trait1 / trait2 は 0）
+        $is_blessing_place = ($get_place === 'blessing' || $get_place === 'ex_blessing');
+        $need_point = ($is_blessing_place && !empty($pattern['need_blessing_point']))
+            ? (is_numeric($pattern['need_blessing_point']) ? (int)$pattern['need_blessing_point'] : $pattern['need_blessing_point'])
+            : 0;
         $parsed[] = [
             'get_place' => $get_place,
             'need_point' => $need_point,

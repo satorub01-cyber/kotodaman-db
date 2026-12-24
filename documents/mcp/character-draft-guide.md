@@ -137,8 +137,8 @@ ACFのトップレベルフィールド名をキーにしたオブジェクト�
 | `auto_input_sugowaza_name` | すごわざ名 | すごわざの名称テキスト |
 | `auto_input_sugowaza_condition` | すごわざ発動条件 | 例: `"「い,う」を含む4文字以上のことば〜"` 等 |
 | `auto_input_sugowaza` | すごわざ効果文 | ゲーム内のすごわざ説明文（トークン生成の `[投稿ID]` 記法または構造化オブジェクト `{"text", "tokens"}` にも対応。下記「③-D」参照） |
-| `auto_input_trait1` | とくせい1 | とくせい1の説明文（文字追加・ギミック耐性・各種補正・モードシフト/変身。構造化オブジェクト `{"text", "mode_shift"}` にも対応。下記「③-D」参照） |
-| `auto_input_trait2` | とくせい2 | とくせい2の説明文（構造化オブジェクト `{"text", "mode_shift"}` にも対応。下記「③-D」参照） |
+| `auto_input_trait1` | とくせい1 | とくせい1の説明文（文字追加・ギミック耐性・各種補正・モードシフト/変身・すごわざ発動条件追加（`sugowaza_condition` の `get_palce = "trait1"` へ自動振り分け）。構造化オブジェクト `{"text", "mode_shift"}` にも対応。下記「③-D」参照） |
+| `auto_input_trait2` | とくせい2 | とくせい2の説明文（すごわざ発動条件追加は `sugowaza_condition` の `get_palce = "trait2"` へ自動振り分け。構造化オブジェクト `{"text", "mode_shift"}` にも対応。下記「③-D」参照） |
 | `auto_input_blessing` | 祝福とくせい | 祝福のデータ（下記「③-B. 祝福・EX祝福の自動入力仕様」参照） |
 | `auto_input_ex_blessing` | EX祝福とくせい | EX祝福のデータ（構造は `auto_input_blessing` と同一） |
 | `auto_input_leader` | リーダーとくせい | リーダーとくせいの説明文 |
@@ -441,7 +441,7 @@ ACFのトップレベルフィールド名をキーにしたオブジェクト�
   * 実装日フィールド（`実装月（わかれば実装日）` / `implement_date`）は送信時と同じ `YYYY-MM-DD` 形式（未設定時は `null`）に正規化されて返却されます。
 * **自動計算値・解析値・祝福・関連リンクの確認**:
   * `basic_fields` 内に `voice_actor`（`cv`）、`pre_evo_name`、`another_image_name`、`waza_name`、`sugowaza_name`、`first_trait_name`、`second_trait_name`、`lv_120_hp`、`lv_120_atk`、`talent_hp`、`talent_atk`、`same_character` が含まれます。
-  * また、トップレベルに `computed` オブジェクトが付与され、サーバー側で自動計算されたLv.120ステータスや才能開花ステータス、自動入力から抽出されたスキル名に加え、**`sugowaza_tokens`（すごわざのトークン生成設定一覧）** と **`trait_mode_shifts`（とくせい1・2のモードシフト/変身設定一覧）** を直接確認できます。
+  * また、トップレベルに `computed` オブジェクトが付与され、サーバー側で自動計算されたLv.120ステータスや才能開花ステータス、自動入力から抽出されたスキル名に加え、**`sugowaza_tokens`（すごわざのトークン生成設定一覧）**、**`trait_mode_shifts`（とくせい1・2のモードシフト/変身設定一覧）**、および **`trait_sugo_conditions`（とくせい1・2由来のすごわざ発動条件追加一覧：`slot`, `row_index`, `conditions`, `text`）** を直接確認できます。
   * トップレベルに **`blessing`（通常祝福）** および **`ex_blessing`（EX祝福）** のアイテム配列が付与されます。トークン（`type: "token"`）、自由入力（`type: "free"`）、またはモードシフト・変身（`type: "mode_shift"`）の構造化配列として返却され、`auto_input_blessing` / `auto_input_ex_blessing` にそのまま再利用できます。
 
 ### ⑥ `evidence` と `human_approved`（監査メタデータ・確認フラグ）の仕様

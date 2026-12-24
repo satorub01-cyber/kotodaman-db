@@ -127,6 +127,34 @@ function koto_parse_trait($text, $grouped_csv, $input_key = '')
             if (isset($effect_data['gimmick_prefix'])) {
                 unset($effect_data['gimmick_prefix']);
             }
+            if (
+                ($input_key === 'auto_input_trait1' || $input_key === 'auto_input_trait2')
+                && ($effect_data['trait_type'] ?? '') === 'sugowaza_condition'
+                && !empty($effect_data['sugowaza_condition'])
+            ) {
+                $cond_raw = (string) $effect_data['sugowaza_condition'];
+                $cond_preprocessed = koto_preprocess_text($cond_raw, 'すごわざ発動条件');
+                $cond_rows = koto_parse_sugowaza_condition($cond_preprocessed, $grouped_csv, 'auto_input_sugowaza_condition');
+                $target_place = ($input_key === 'auto_input_trait2') ? 'trait2' : 'trait1';
+                $valid_cond_rows = [];
+                foreach ($cond_rows as $c_row) {
+                    if (is_array($c_row) && !empty($c_row['sugo_cond_loop'])) {
+                        $c_row['get_palce'] = $target_place;
+                        $c_row['_target_repeater'] = 'sugowaza_condition';
+                        $valid_cond_rows[] = $c_row;
+                    }
+                }
+                if (!empty($valid_cond_rows)) {
+                    foreach ($valid_cond_rows as $vc_row) {
+                        $results[] = $vc_row;
+                    }
+                } elseif (function_exists('koto_record_auto_input_message')) {
+                    koto_record_auto_input_message('warnings', $input_key, [
+                        sprintf('%s のすごわざ発動条件を解析できませんでした: %s', $input_key, $cond_raw),
+                    ]);
+                }
+                continue;
+            }
             if (!empty($conditions)) {
                 if (isset($effect_data['condition_type_loop']) && is_array($effect_data['condition_type_loop'])) {
                     $effect_data['condition_type_loop'] = array_merge($effect_data['condition_type_loop'], $conditions);
