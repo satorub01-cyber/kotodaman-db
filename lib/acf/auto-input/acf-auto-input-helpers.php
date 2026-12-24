@@ -102,6 +102,9 @@ function koto_generate_regex_pattern($template, &$seen_vars, $match_mode = 'exac
                     } elseif (strpos($var_name, 'mitigation_prefix') === 0) {
                         // prefixマッチモードでも1文字（「軽」「大」等）で途中停止しないよう軽減フレーズ全体をキャプチャする
                         $pattern .= '(?P<' . $var_name . '>(?:を|が)?(?:大きく)?軽減)';
+                    } elseif ($var_name === 'sugowaza_condition') {
+                        // すごわざ条件は「い、う」を含む・4文字以上、または2文字以上10コンボ以上等の読点やネスト鉤括弧を含むため「。」・改行のみ除外
+                        $pattern .= '(?P<' . $var_name . '>[^。\n]+?)';
                     } else {
                         // 【修正】×や%を跨いで強引にマッチングするのを防ぐ
                         $pattern .= '(?P<' . $var_name . '>[^、。\n×xX%％]+?)';
@@ -1452,9 +1455,12 @@ function koto_preprocess_text($text, $category = '')
     // 腐敗の注釈文言を除去（「リーダーとくせい」の除外語「各」で「各敵」が壊れる前に実行、かつ「各」の有無両対応）
     $text = preg_replace('/\(敵の行動時、そのターンに.+?が(?:各)?敵にわざ・すごわざ・コトわざで与えた合計ダメージの[\d.]+%の値で固定ダメージを与える効果\)/u', '', $text);
 
-    // すごわざ発動条件（コトわざ条件含む）の連続引用「こう」「ごう」等を、括弧除去前にカンマ区切りへ保護する
+    // すごわざ発動条件（コトわざ条件含む）の連続引用「こう」「ごう」や引用内の「い、う」を、括弧除去前にカンマ区切りへ保護する
     if ($category === 'すごわざ発動条件') {
         $text = preg_replace('/」[、,，・]?「/u', ',', $text);
+        $text = preg_replace_callback('/「([^「」]+)」/u', static function ($m) {
+            return '「' . preg_replace('/[、，・]+/u', ',', $m[1]) . '」';
+        }, $text);
     }
 
     // 「、さらに」はdetail_loop行分割の役割を持つため消去せず保護する

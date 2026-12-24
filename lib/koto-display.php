@@ -38,6 +38,136 @@ function koto_get_field_cached($field_key, $post_id = null)
 }
 
 /**
+ * キャラクターの代表所属グループ名を取得する
+ *
+ * @param int|null $post_id 投稿ID
+ * @param string $default 未設定時のデフォルト表示名
+ * @return string 代表グループ名
+ */
+function koto_get_primary_affiliation_name($post_id = null, $default = 'グループ条件')
+{
+    if (!$post_id) {
+        $post_id = get_the_ID();
+    }
+    $affiliation_obj = $post_id ? koto_get_field_cached('affiliation', $post_id) : null;
+    if (empty($affiliation_obj) && $post_id && function_exists('get_the_terms')) {
+        $terms = get_the_terms($post_id, 'affiliation');
+        if ($terms && !is_wp_error($terms)) {
+            $affiliation_obj = $terms;
+        }
+    }
+
+    $term_objs = [];
+    if (!empty($affiliation_obj)) {
+        $raw_list = is_array($affiliation_obj) ? $affiliation_obj : [$affiliation_obj];
+        foreach ($raw_list as $aff) {
+            if (is_wp_error($aff)) {
+                continue;
+            }
+            if (is_object($aff) && isset($aff->name)) {
+                $term_objs[] = $aff;
+            } elseif (is_array($aff)) {
+                if (!empty($aff['term_id']) && function_exists('get_term')) {
+                    $t = get_term((int) $aff['term_id'], 'affiliation');
+                    if ($t && !is_wp_error($t) && isset($t->name)) {
+                        $term_objs[] = $t;
+                        continue;
+                    }
+                }
+                if (isset($aff['name'])) {
+                    $term_objs[] = (object) [
+                        'name'   => $aff['name'],
+                        'slug'   => $aff['slug'] ?? '',
+                        'parent' => $aff['parent'] ?? 0,
+                    ];
+                }
+            } elseif (is_numeric($aff) && function_exists('get_term')) {
+                $t = get_term((int) $aff, 'affiliation');
+                if ($t && !is_wp_error($t) && isset($t->name)) {
+                    $term_objs[] = $t;
+                }
+            }
+        }
+    }
+
+    if (empty($term_objs)) {
+        return $default;
+    }
+
+    $primary = function_exists('get_primary_affiliation_obj')
+        ? get_primary_affiliation_obj($term_objs)
+        : $term_objs[0];
+
+    if (is_object($primary) && isset($primary->name) && trim((string) $primary->name) !== '') {
+        return (string) $primary->name;
+    }
+
+    return $default;
+}
+
+/**
+ * すごわざ発動条件ループ（sugo_cond_loop）を表示用テキストへ整形する共通ヘルパー
+ *
+ * @param array|null $sugo_cond_loop sugo_cond_loop 配列
+ * @param string $style 'card'（すごわざカード青タグ用）または 'list'（祝福・とくせいカード行表示用）
+ * @return string 整形済みテキスト
+ */
+function koto_format_sugo_cond_items($sugo_cond_loop, $style = 'list')
+{
+    $parts = [];
+    if (!empty($sugo_cond_loop) && is_array($sugo_cond_loop)) {
+        foreach ($sugo_cond_loop as $cond) {
+            if (!is_array($cond)) {
+                continue;
+            }
+            $type = $cond['sugo_cond_type'] ?? '';
+            $val  = $cond['sugo_cond_val'] ?? '';
+
+            switch ($type) {
+                case 'char_count':
+                    $parts[] = "{$val}文字以上";
+                    break;
+                case 'combo':
+                    $parts[] = "{$val}コンボ以上";
+                    break;
+                case 'theme':
+                    $parts[] = "テーマ「{$val}」";
+                    break;
+                case 'start_char':
+                case 'end_char':
+                case 'char_contain':
+                    $formatted_vals = array_values(array_filter(array_map('trim', explode(',', (string) $val)), static function ($v) {
+                        return $v !== '';
+                    }));
+                    if (empty($formatted_vals)) {
+                        $quoted = "「{$val}」";
+                    } else {
+                        $quoted = implode('', array_map(static function ($v) {
+                            return "「{$v}」";
+                        }, $formatted_vals));
+                    }
+                    $prefix = ($style === 'card') ? '文字' : '';
+                    if ($type === 'start_char') {
+                        $suffix = ($style === 'card') ? 'で始まる' : 'から始まる';
+                    } elseif ($type === 'end_char') {
+                        $suffix = 'で終わる';
+                    } else {
+                        $suffix = 'を含む';
+                    }
+                    $parts[] = $prefix . $quoted . $suffix;
+                    break;
+            }
+        }
+    }
+
+    if ($style === 'card') {
+        return !empty($parts) ? implode(' <span class="cond-and"> </span> ', $parts) : '';
+    }
+
+    return !empty($parts) ? implode('、', $parts) : '条件';
+}
+
+/**
  * 1. 倍率詳細表のHTML生成
  *
  * @param array|null $table_group 倍率表のグループデータ
@@ -860,49 +990,9 @@ function get_koto_sugowaza_html($group_data, $condition_data = null, $skill_type
     if (!empty($condition_data) && is_array($condition_data)) {
         foreach ($condition_data as $pattern) {
             $conditions = isset($pattern['sugo_cond_loop']) ? $pattern['sugo_cond_loop'] : null;
-            $and_texts = [];
+            $line_text = koto_format_sugo_cond_items($conditions, 'card');
 
-            if ($conditions && is_array($conditions)) {
-                foreach ($conditions as $cond) {
-                    $type = $cond['sugo_cond_type'];
-                    $val  = $cond['sugo_cond_val'];
-                    $vals = explode(',', (string)$val);
-                    $formatted_vals = array_map('trim', $vals);
-                    $join_char = '';
-
-                    switch ($type) {
-                        case 'char_count':
-                            $and_texts[] = "{$val}文字以上";
-                            break;
-                        case 'combo':
-                            $and_texts[] = "{$val}コンボ以上";
-                            break;
-                        case 'theme':
-                            $and_texts[] = "テーマ「{$val}」";
-                            break;
-                        case 'start_char':
-                            $f_vals = array_map(function ($v) {
-                                return "「{$v}」";
-                            }, $formatted_vals);
-                            $and_texts[] = "文字" . implode($join_char, $f_vals) . "で始まる";
-                            break;
-                        case 'end_char':
-                            $f_vals = array_map(function ($v) {
-                                return "「{$v}」";
-                            }, $formatted_vals);
-                            $and_texts[] = "文字" . implode($join_char, $f_vals) . "で終わる";
-                            break;
-                        case 'char_contain':
-                            $f_vals = array_map(function ($v) {
-                                return "「{$v}」";
-                            }, $formatted_vals);
-                            $and_texts[] = "文字" . implode($join_char, $f_vals) . "を含む";
-                            break;
-                    }
-                }
-            }
-
-            $place = isset($pattern['get_palce']) ? $pattern['get_palce'] : ($pattern['get_place'] ?? 'default');
+            $place = !empty($pattern['get_palce']) ? $pattern['get_palce'] : (!empty($pattern['get_place']) ? $pattern['get_place'] : 'default');
             $blessing_suffix = '';
 
             if ($place === 'blessing') {
@@ -913,10 +1003,16 @@ function get_koto_sugowaza_html($group_data, $condition_data = null, $skill_type
                 $pt = isset($pattern['need_blessing_point']) ? $pattern['need_blessing_point'] : '';
                 $pt_text = $pt ? "(pt:{$pt})" : "";
                 $blessing_suffix = '<span class="blessing-note ex-blessing-note">※EX祝福で解放' . esc_html($pt_text) . '</span>';
+            } elseif ($place === 'trait1' || $place === 'trait2') {
+                $trait_label = ($place === 'trait2') ? 'とくせい2' : 'とくせい1';
+                $aff_name = koto_get_primary_affiliation_name($post_id, '');
+                $note_text = ($aff_name !== '')
+                    ? "※「{$aff_name}」編成時({$trait_label})"
+                    : "※グループ条件({$trait_label})";
+                $blessing_suffix = '<span class="blessing-note trait-sugo-note">' . esc_html($note_text) . '</span>';
             }
 
-            if (!empty($and_texts)) {
-                $line_text = implode(' <span class="cond-and"> </span> ', $and_texts);
+            if ($line_text !== '') {
                 $or_texts[] = koto_replace_icons($line_text) . $blessing_suffix;
             }
         }
@@ -1914,10 +2010,10 @@ function get_koto_leader_skill_html($post_id = null, $is_back_count = false)
 }
 
 /**
- * 6. 祝福 / EX祝福とくせい用：すごわざ条件解放リスト取得関数
+ * 6. 祝福 / EX祝福 / とくせい1・2用：すごわざ条件解放リスト取得関数
  *
  * @param int|null $post_id 投稿ID
- * @param string $target_place 解放場所（'blessing' または 'ex_blessing'）
+ * @param string $target_place 解放場所（'blessing', 'ex_blessing', 'trait1', 'trait2'）
  * @return array 条件追加のテキスト配列
  */
 function get_koto_blessing_sugo_list($post_id = null, $target_place = 'blessing')
@@ -1927,55 +2023,49 @@ function get_koto_blessing_sugo_list($post_id = null, $target_place = 'blessing'
     $results = [];
 
     if ($cond_rows) {
+        $is_trait_target = in_array($target_place, ['trait1', 'trait2', 'first_trait', 'second_trait'], true);
         foreach ($cond_rows as $row) {
             // ACF上の歴史的タイポ 'get_palce' フォールバック、および EX祝福のハイフン表記 'ex-blessing' を許容
-            $place = $row['get_palce'] ?? ($row['get_place'] ?? 'default');
+            $place = !empty($row['get_palce']) ? $row['get_palce'] : (!empty($row['get_place']) ? $row['get_place'] : 'default');
             $is_target = false;
             if ($target_place === 'blessing') {
                 $is_target = ($place === 'blessing');
             } elseif ($target_place === 'ex_blessing' || $target_place === 'ex-blessing') {
                 $is_target = ($place === 'ex_blessing' || $place === 'ex-blessing');
+            } elseif ($target_place === 'trait1' || $target_place === 'first_trait') {
+                $is_target = ($place === 'trait1');
+            } elseif ($target_place === 'trait2' || $target_place === 'second_trait') {
+                $is_target = ($place === 'trait2');
             }
 
             if ($is_target) {
-                $cond_texts = [];
                 $loop = isset($row['sugo_cond_loop']) ? $row['sugo_cond_loop'] : [];
-                if ($loop) {
-                    foreach ($loop as $item) {
-                        $type = $item['sugo_cond_type'];
-                        $val  = $item['sugo_cond_val'];
-                        switch ($type) {
-                            case 'char_count':
-                                $cond_texts[] = "{$val}文字以上";
-                                break;
-                            case 'combo':
-                                $cond_texts[] = "{$val}コンボ以上";
-                                break;
-                            case 'theme':
-                                $cond_texts[] = "テーマ「{$val}」";
-                                break;
-                            case 'start_char':
-                                $cond_texts[] = "「{$val}」から始まる";
-                                break;
-                            case 'end_char':
-                                $cond_texts[] = "「{$val}」で終わる";
-                                break;
-                            case 'char_contain':
-                                $cond_texts[] = "「{$val}」を含む";
-                                break;
-                        }
-                    }
+                $cond_str = koto_format_sugo_cond_items($loop, 'list');
+
+                if ($is_trait_target) {
+                    $aff_name = koto_get_primary_affiliation_name($post_id, 'グループ条件');
+                    $results[] = 'デッキ内に「' . esc_html($aff_name) . '」の味方がいるとき、すごわざ条件追加：' . esc_html($cond_str);
+                } else {
+                    $pt = isset($row['need_blessing_point']) ? $row['need_blessing_point'] : '';
+                    $pt_html = $pt ? "<span class='blessing-pt'>(" . esc_html($pt) . "pt)</span>" : "";
+                    $results[] = 'すごわざ条件追加：' . esc_html($cond_str) . ($pt_html ? ' ' . $pt_html : '');
                 }
-                $cond_str = !empty($cond_texts) ? implode('、', $cond_texts) : '条件';
-
-                $pt = isset($row['need_blessing_point']) ? $row['need_blessing_point'] : '';
-                $pt_html = $pt ? "<span class='blessing-pt'>({$pt}pt)</span>" : "";
-
-                $results[] = "すごわざ条件追加：{$cond_str} {$pt_html}";
             }
         }
     }
     return $results;
+}
+
+/**
+ * 6-1. とくせい1 / とくせい2用：すごわざ条件解放リスト取得関数
+ *
+ * @param int|null $post_id 投稿ID
+ * @param string $target_place 解放場所（'trait1' または 'trait2'）
+ * @return array 条件追加のテキスト配列
+ */
+function get_koto_trait_sugo_list($post_id = null, $target_place = 'trait1')
+{
+    return get_koto_blessing_sugo_list($post_id, $target_place);
 }
 
 /**

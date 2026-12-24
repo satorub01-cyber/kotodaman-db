@@ -1112,6 +1112,10 @@ $trait1_lines = [];
 $add_moji_1 = function_exists('get_koto_add_moji_html') ? get_koto_add_moji_html('first_trait') : '';
 if (!empty($add_moji_1[0])) $trait1_lines[] = $add_moji_1[0];
 if (!empty($add_moji_1[1])) $trait1_lines[] = $add_moji_1[1];
+$add_sugo_1 = function_exists('get_koto_trait_sugo_list') ? get_koto_trait_sugo_list($post_id, 'trait1') : [];
+foreach ($add_sugo_1 as $sugo_line) {
+    if ($sugo_line) $trait1_lines[] = $sugo_line;
+}
 if ($trait1_loop) {
     foreach ($trait1_loop as $row) {
         $text = function_exists('get_koto_trait_text_from_row') ? get_koto_trait_text_from_row($row) : '';
@@ -1124,6 +1128,10 @@ $trait2_lines = [];
 $add_moji_2 = function_exists('get_koto_add_moji_html') ? get_koto_add_moji_html('second_trait') : '';
 if (!empty($add_moji_2[0])) $trait2_lines[] = $add_moji_2[0];
 if (!empty($add_moji_2[1])) $trait2_lines[] = $add_moji_2[1];
+$add_sugo_2 = function_exists('get_koto_trait_sugo_list') ? get_koto_trait_sugo_list($post_id, 'trait2') : [];
+foreach ($add_sugo_2 as $sugo_line) {
+    if ($sugo_line) $trait2_lines[] = $sugo_line;
+}
 if ($trait2_loop) {
     foreach ($trait2_loop as $row) {
         $text = function_exists('get_koto_trait_text_from_row') ? get_koto_trait_text_from_row($row) : '';
