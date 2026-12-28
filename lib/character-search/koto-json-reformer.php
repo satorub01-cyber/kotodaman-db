@@ -1154,5 +1154,6 @@ function koto_render_json_reform_page()
     } else {
         echo '<p>同キャラ判定インデックスはまだ一括構築されていません（詳細ページ初回アクセス時に自動構築されますが、事前実行を推奨します）。</p>';
     }
+    do_action('koto_json_reform_admin_extra_sections');
     echo '</div>';
 }

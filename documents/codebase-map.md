@@ -165,6 +165,7 @@ flowchart TD
 | `lib/term-setter/` | タクソノミー（所属、グループ等）一括設定ツール。 | |
 | `lib/missing-info-characters.php` | 画像や情報が未設定のキャラクターを抽出・一覧表示する管理機能。 | |
 | `lib/media-functions.php` | 画像アタッチメントの未紐付け判定、アイキャッチ更新補助。 | 未使用画像3フィールド定義の正本 |
+| `lib/admin/acf-bulk-manager/` | 管理者専用「キャラクター > ACF一括管理」ツール（`loader.php`, `acf-bulk-registry.php`, `acf-bulk-admin.php` / `.css` / `.js`）。わざ系（3箇所）・とくせい系（6箇所）の非破壊・和集合マージによる不足フィールド同期、新規追加、既存更新、HP依存最小倍率プリセット適用。 | バックアップを `uploads/koto-acf-backups/` へ作成後、DB＋`acf-json` 同時反映 |
 | `lib/ogp/` | X(Twitter)等SNS向けOGPサムネイル動的生成＆管理画面「メディア > サムネ生成 (OGP/YT)」モジュール（`loader.php`, `ogp-search.php`, `ogp-image.php`, `ogp-endpoint.php`, `ogp-hooks.php`, `ogp-admin.php` / `.css` / `.js`）。 | `6:5`画像最適化・レアリティ優先ソート・`1200×630` / `1280×720`対応 |
 
 ---

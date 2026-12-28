@@ -1,0 +1,453 @@
+/* コトダマンDB 管理者専用 ACF一括管理ツール */
+
+.koto-abm-wrap {
+    max-width: 1280px;
+    margin: 20px 20px 40px 0;
+    color: #333333;
+}
+
+.koto-abm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    border-left: 4px solid #135e96;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.koto-abm-header h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    color: #135e96;
+    padding: 0;
+}
+
+.koto-abm-lead {
+    margin: 0;
+    color: #555555;
+    font-size: 13px;
+}
+
+.koto-abm-header-note {
+    background: #eef5fb;
+    border: 1px solid #c5dcf0;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: #135e96;
+    white-space: nowrap;
+}
+
+.koto-abm-card {
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+}
+
+.koto-abm-card h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    color: #333333;
+    border-left: 4px solid #f8b862;
+    padding-left: 10px;
+}
+
+.koto-abm-preset-card {
+    background: #fff9ee;
+    border-color: #ffd88f;
+}
+
+.koto-abm-preset-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.koto-abm-preset-head p {
+    margin: 4px 0 0;
+    color: #555555;
+    font-size: 13px;
+}
+
+.koto-abm-selector-card {
+    padding: 14px 20px;
+}
+
+.koto-abm-family-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.koto-abm-tab {
+    display: inline-block;
+    padding: 8px 16px;
+    border: 1px solid #cccccc;
+    background: #f0f0f0;
+    color: #333333;
+    text-decoration: none;
+    font-weight: 600;
+    border-radius: 4px;
+}
+
+.koto-abm-tab:hover {
+    background: #fff3e0;
+    color: #b45309;
+    border-color: #f8b862;
+}
+
+.koto-abm-tab.is-active {
+    background: #f8b862;
+    color: #333333;
+    border-color: #d97218;
+}
+
+.koto-abm-structure-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.koto-abm-desc {
+    color: #666666;
+    font-size: 12px;
+}
+
+.koto-abm-hint {
+    margin: 0 0 12px;
+    color: #555555;
+    font-size: 13px;
+}
+
+.koto-abm-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.koto-abm-result {
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    border-left: 4px solid #2271b1;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+}
+
+.koto-abm-result-dry {
+    border-left-color: #d97218;
+    background: #fff9ee;
+}
+
+.koto-abm-result-ok {
+    border-left-color: #2e7d32;
+    background: #f1f8e9;
+}
+
+.koto-abm-result-err {
+    border-left-color: #d63638;
+    background: #fff5f5;
+}
+
+.koto-abm-result h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+}
+
+.koto-abm-result-meta {
+    margin: 6px 0;
+    font-size: 12px;
+    color: #444444;
+}
+
+.koto-abm-log-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    max-height: 240px;
+    overflow-y: auto;
+    font-size: 12px;
+    background: #ffffff;
+    border: 1px solid #eeeeee;
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.koto-abm-alert {
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-size: 12px;
+    border: 1px solid #dddddd;
+}
+
+.koto-abm-alert ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+}
+
+.koto-abm-alert-warn {
+    background: #fff3e0;
+    border-color: #ffd88f;
+    color: #b45309;
+}
+
+.koto-abm-alert-err {
+    background: #fff5f5;
+    border-color: #f0b8b8;
+    color: #8e1c1c;
+}
+
+.koto-abm-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.koto-abm-badge-ok {
+    background: #f1f8e9;
+    border-color: #c5e1a5;
+    color: #1b5e20;
+}
+
+.koto-abm-badge-warn {
+    background: #fff3e0;
+    border-color: #ffd88f;
+    color: #b45309;
+}
+
+.koto-abm-badge-info {
+    background: #eef5fb;
+    border-color: #c5dcf0;
+    color: #135e96;
+}
+
+.koto-abm-badge-prot {
+    background: #f4f4f4;
+    border-color: #cccccc;
+    color: #444444;
+}
+
+.koto-abm-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.koto-abm-table-scroll {
+    overflow-x: auto;
+    border: 1px solid #dddddd;
+}
+
+.koto-abm-matrix-table {
+    border: 0;
+}
+
+.koto-abm-matrix-table th,
+.koto-abm-matrix-table td {
+    vertical-align: middle;
+    font-size: 12px;
+}
+
+.koto-abm-matrix-table .col-check {
+    width: 44px;
+    text-align: center;
+}
+
+.koto-abm-matrix-table .col-target {
+    width: 90px;
+    text-align: center;
+}
+
+.koto-abm-matrix-table .col-note {
+    min-width: 220px;
+}
+
+.koto-abm-matrix-table tr.is-missing-row {
+    background: #fff9ee;
+}
+
+.koto-abm-matrix-table tr.is-choice-diff {
+    background: #f0f6fc;
+}
+
+.koto-abm-cell-ok {
+    color: #1b5e20;
+    font-weight: 700;
+}
+
+.koto-abm-cell-miss {
+    color: #b45309;
+    font-weight: 700;
+}
+
+.koto-abm-cell-prot {
+    color: #555555;
+    font-size: 11px;
+    background: #f0f0f0;
+    padding: 2px 5px;
+    border-radius: 3px;
+}
+
+.koto-abm-type-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 11px;
+    color: #555555;
+    background: #f4f4f4;
+    border: 1px solid #e0e0e0;
+    border-radius: 3px;
+}
+
+.koto-abm-note-text {
+    display: block;
+    margin-top: 2px;
+    color: #666666;
+    font-size: 11px;
+}
+
+.koto-abm-muted {
+    color: #888888;
+}
+
+.koto-abm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #eeeeee;
+}
+
+.koto-abm-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.koto-abm-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+}
+
+.koto-abm-field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.koto-abm-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #444444;
+}
+
+.koto-abm-target-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.koto-abm-target-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: #f9f9f9;
+    border: 1px solid #eeeeee;
+    padding: 8px 12px;
+}
+
+.koto-abm-checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.koto-abm-radio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 6px 0;
+    font-size: 12px;
+}
+
+.koto-abm-update-block {
+    background: #f9f9f9;
+    border: 1px solid #eeeeee;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.koto-abm-update-toggle {
+    font-weight: 600;
+    font-size: 13px;
+    color: #135e96;
+}
+
+.koto-abm-cond-builder {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.koto-abm-cond-group {
+    background: #ffffff;
+    border: 1px solid #cccccc;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.koto-abm-cond-group-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #666666;
+}
+
+.koto-abm-cond-rule {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.koto-abm-cond-rule select,
+.koto-abm-cond-rule input[type="text"] {
+    font-size: 12px;
+}
+
+.is-hidden {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .koto-abm-header,
+    .koto-abm-preset-head {
+        flex-direction: column;
+    }
+
+    .koto-abm-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
