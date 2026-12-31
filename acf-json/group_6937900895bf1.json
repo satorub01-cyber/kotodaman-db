@@ -106,6 +106,7 @@
                     "collapsed": "",
                     "button_label": "行を追加",
                     "rows_per_page": 20,
+                    "parent_repeater": "field_693985f087fc9",
                     "sub_fields": [
                         {
                             "key": "field_69744ae70f7cc",
@@ -349,8 +350,7 @@
                             "search_placeholder": "",
                             "parent_repeater": "field_69744ae70f7c7"
                         }
-                    ],
-                    "parent_repeater": "field_693985f087fc9"
+                    ]
                 },
                 {
                     "key": "field_693985f087fe5",
@@ -1232,12 +1232,49 @@
                             "parent_repeater": "field_693985f087fe5"
                         },
                         {
+                            "key": "field_e027f5eb8690d",
+                            "label": "最小倍率（HP依存）",
+                            "name": "waza_value_min",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "残りHPが多い\/少ないほど威力が上昇する攻撃の最小倍率を入力（最大倍率は「数値・倍率」に入力）",
+                            "required": 0,
+                            "conditional_logic": [
+                                [
+                                    {
+                                        "field": "field_693985f087fe7",
+                                        "operator": "==",
+                                        "value": "hp_up"
+                                    }
+                                ],
+                                [
+                                    {
+                                        "field": "field_693985f087fe7",
+                                        "operator": "==",
+                                        "value": "hp_down"
+                                    }
+                                ]
+                            ],
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "allow_in_bindings": 0,
+                            "parent_repeater": "field_693985f087fe5",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        },
+                        {
                             "key": "field_693985f187ff3",
                             "label": "数値・倍率",
                             "name": "waza_value",
                             "aria-label": "",
                             "type": "text",
-                            "instructions": "■ 例 \r\n・3バフ\/デバフ → 3 \r\n・500%の攻撃\/回復 → 500 \r\n・収束攻撃 → 敵が1体の時の値 ※不明な場合は空欄でOK\r\n・連続攻撃 → 一回の攻撃の倍率",
+                            "instructions": "■ 例 \r\n・3バフ\/デバフ → 3 \r\n・500%の攻撃\/回復 → 500 \r\n・収束攻撃 → 敵が1体の時の値 ※不明な場合は空欄でOK\r\n・連続攻撃 → 一回の攻撃の倍率\r\n・HP依存攻撃 → 最大倍率（最小倍率は「最小倍率（HP依存）」に入力）",
                             "required": 0,
                             "conditional_logic": [
                                 [
@@ -1292,12 +1329,59 @@
                             "parent_repeater": "field_693985f087fe5"
                         },
                         {
+                            "key": "field_a53ba2d09f477",
+                            "label": "最終段の最小倍率（HP依存）",
+                            "name": "waza_value_last_min",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "HP依存の連続攻撃で、最終段の最小倍率が通常段と異なる場合のみ入力（最大最終段は「最終段の倍率」に入力）",
+                            "required": 0,
+                            "conditional_logic": [
+                                [
+                                    {
+                                        "field": "field_693985f087fe7",
+                                        "operator": "==",
+                                        "value": "hp_up"
+                                    },
+                                    {
+                                        "field": "field_693985f187ff2",
+                                        "operator": ">",
+                                        "value": "1"
+                                    }
+                                ],
+                                [
+                                    {
+                                        "field": "field_693985f087fe7",
+                                        "operator": "==",
+                                        "value": "hp_down"
+                                    },
+                                    {
+                                        "field": "field_693985f187ff2",
+                                        "operator": ">",
+                                        "value": "1"
+                                    }
+                                ]
+                            ],
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "allow_in_bindings": 0,
+                            "parent_repeater": "field_693985f087fe5",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        },
+                        {
                             "key": "field_693985f187ff4",
                             "label": "最終段の倍率",
                             "name": "waza_value_last",
                             "aria-label": "",
                             "type": "text",
-                            "instructions": "最終段の倍率が異なる場合のみ入力\r\n＊最終段まで等倍率の場合空欄",
+                            "instructions": "最終段の倍率が異なる場合のみ入力\r\n＊最終段まで等倍率の場合空欄\r\n＊HP依存の連続攻撃の場合は最終段の最大倍率（最小倍率は「最終段の最小倍率（HP依存）」に入力）",
                             "required": 0,
                             "conditional_logic": [
                                 [
@@ -2754,6 +2838,7 @@
                     "collapsed": "",
                     "button_label": "行を追加",
                     "rows_per_page": 20,
+                    "parent_repeater": "field_6921a053af92c",
                     "sub_fields": [
                         {
                             "key": "field_69744ae60f7c2",
@@ -3110,8 +3195,7 @@
                             "save_other_choice": 0,
                             "parent_repeater": "field_69744ae60f7bd"
                         }
-                    ],
-                    "parent_repeater": "field_6921a053af92c"
+                    ]
                 },
                 {
                     "key": "field_692e810bf6dbc",
@@ -3979,12 +4063,49 @@
                             "parent_repeater": "field_692e810bf6dbc"
                         },
                         {
+                            "key": "field_dbaba2877b552",
+                            "label": "最小倍率（HP依存）",
+                            "name": "waza_value_min",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "残りHPが多い\/少ないほど威力が上昇する攻撃の最小倍率を入力（最大倍率は「数値・倍率」に入力）",
+                            "required": 0,
+                            "conditional_logic": [
+                                [
+                                    {
+                                        "field": "field_693795f7eef67",
+                                        "operator": "==",
+                                        "value": "hp_up"
+                                    }
+                                ],
+                                [
+                                    {
+                                        "field": "field_693795f7eef67",
+                                        "operator": "==",
+                                        "value": "hp_down"
+                                    }
+                                ]
+                            ],
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "allow_in_bindings": 0,
+                            "parent_repeater": "field_692e810bf6dbc",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        },
+                        {
                             "key": "field_6921a053af938",
                             "label": "数値・倍率",
                             "name": "waza_value",
                             "aria-label": "",
                             "type": "text",
-                            "instructions": "・収束攻撃 → 敵が1体の時の値 \r\n・連続攻撃 → 一回の攻撃の倍率\r\nHP上昇の場合最小倍率",
+                            "instructions": "■ 例 \r\n・3バフ\/デバフ → 3 \r\n・500%の攻撃\/回復 → 500 \r\n・収束攻撃 → 敵が1体の時の値 ※不明な場合は空欄でOK\r\n・連続攻撃 → 一回の攻撃の倍率\r\n・HP依存攻撃 → 最大倍率（最小倍率は「最小倍率（HP依存）」に入力）",
                             "required": 0,
                             "conditional_logic": [
                                 [
@@ -4068,15 +4189,20 @@
                             "parent_repeater": "field_692e810bf6dbc"
                         },
                         {
-                            "key": "field_6921a053af939",
-                            "label": "最終段の倍率",
-                            "name": "waza_value_last",
+                            "key": "field_55b5ae3b70c57",
+                            "label": "最終段の最小倍率（HP依存）",
+                            "name": "waza_value_last_min",
                             "aria-label": "",
                             "type": "text",
-                            "instructions": "最終段の倍率が異なる場合のみ入力\r\n＊最終段まで等倍率の場合空欄\r\nHP上昇の最大倍率もここ",
+                            "instructions": "HP依存の連続攻撃で、最終段の最小倍率が通常段と異なる場合のみ入力（最大最終段は「最終段の倍率」に入力）",
                             "required": 0,
                             "conditional_logic": [
                                 [
+                                    {
+                                        "field": "field_693795f7eef67",
+                                        "operator": "==",
+                                        "value": "hp_up"
+                                    },
                                     {
                                         "field": "field_6921a053af937",
                                         "operator": ">",
@@ -4087,14 +4213,42 @@
                                     {
                                         "field": "field_693795f7eef67",
                                         "operator": "==",
-                                        "value": "hp_up"
+                                        "value": "hp_down"
+                                    },
+                                    {
+                                        "field": "field_6921a053af937",
+                                        "operator": ">",
+                                        "value": "1"
                                     }
-                                ],
+                                ]
+                            ],
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "allow_in_bindings": 0,
+                            "parent_repeater": "field_692e810bf6dbc",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        },
+                        {
+                            "key": "field_6921a053af939",
+                            "label": "最終段の倍率",
+                            "name": "waza_value_last",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "最終段の倍率が異なる場合のみ入力\r\n＊最終段まで等倍率の場合空欄\r\n＊HP依存の連続攻撃の場合は最終段の最大倍率（最小倍率は「最終段の最小倍率（HP依存）」に入力）",
+                            "required": 0,
+                            "conditional_logic": [
                                 [
                                     {
-                                        "field": "field_693795f7eef67",
-                                        "operator": "==",
-                                        "value": "hp_down"
+                                        "field": "field_6921a053af937",
+                                        "operator": ">",
+                                        "value": "1"
                                     }
                                 ]
                             ],
@@ -5139,8 +5293,9 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": true,
     "ai_description": "",
+    "allow_ai_access": false,
     "acfe": {
         "autosync": [
             "json"
@@ -5152,5 +5307,5 @@
             }
         ]
     },
-    "modified": 1791737667
+    "modified": 1798692672
 }
