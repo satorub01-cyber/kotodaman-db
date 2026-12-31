@@ -1190,19 +1190,30 @@ $upd_tsugo_t1 = koto_mcp_call_tool('update_draft', [
 $draft_tsugo_t1 = $id_tsugo > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_tsugo], $mk_req()) : null;
 $raw_sugo_after_t1 = $id_tsugo > 0 ? get_field('field_6921a084af93c', $id_tsugo, false) : [];
 $places_after_t1 = [];
+$place_counts_after_t1 = [];
+$pts_empty_for_non_blessing = true;
 foreach ((array) $raw_sugo_after_t1 as $sr) {
-    $places_after_t1[] = $sr['field_695e77f85bf44'] ?? ($sr['get_palce'] ?? ($sr['get_place'] ?? 'default'));
+    $sr_place = $sr['field_695e77f85bf44'] ?? ($sr['get_palce'] ?? ($sr['get_place'] ?? 'default'));
+    $places_after_t1[] = $sr_place;
+    $place_counts_after_t1[$sr_place] = ($place_counts_after_t1[$sr_place] ?? 0) + 1;
+    if ($sr_place === 'default' || $sr_place === 'trait1') {
+        $sr_pt = (string) ($sr['field_695e783d5bf45'] ?? ($sr['need_blessing_point'] ?? ''));
+        if ($sr_pt !== '') {
+            $pts_empty_for_non_blessing = false;
+        }
+    }
 }
 koto_rel_assert(
     !is_wp_error($upd_tsugo_t1)
     && count($draft_tsugo_t1['computed']['trait_sugo_conditions'] ?? []) === 1
     && ($draft_tsugo_t1['computed']['trait_sugo_conditions'][0]['conditions'][0]['sugo_cond_type'] ?? '') === 'combo'
     && ($draft_tsugo_t1['computed']['trait_sugo_conditions'][0]['conditions'][0]['sugo_cond_val'] ?? '') === '10'
-    && in_array('default', $places_after_t1, true)
-    && in_array('blessing', $places_after_t1, true)
-    && in_array('ex_blessing', $places_after_t1, true)
-    && in_array('trait1', $places_after_t1, true),
-    'とくせいすごわざ条件: auto_input_trait1 の replace_existing=true 更新で trait1 のみ置換され default/blessing/ex_blessing が保持される'
+    && ($place_counts_after_t1['default'] ?? 0) === 1
+    && ($place_counts_after_t1['blessing'] ?? 0) === 1
+    && ($place_counts_after_t1['ex_blessing'] ?? 0) === 1
+    && ($place_counts_after_t1['trait1'] ?? 0) === 1
+    && $pts_empty_for_non_blessing,
+    'とくせいすごわざ条件: auto_input_trait1 の replace_existing=true 更新で trait1 のみ置換され default/blessing/ex_blessing が各1件保持され非祝福行のptが空になる'
 );
 
 echo "\n========================================================\n";

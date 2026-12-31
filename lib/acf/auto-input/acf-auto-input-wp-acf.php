@@ -464,6 +464,45 @@ function koto_update_character_post_with_acf($post_id, $acf_data, $replace_exist
             if (!is_array($existing_data)) $existing_data = [];
         }
 
+        // sugowaza_condition は行削除・並べ替え時の ACF 幽霊 postmeta 引き継ぎを防ぐため、未設定サブフィールドを明示補完する
+        if ($acf_field_name === 'sugowaza_condition') {
+            foreach ($existing_data as &$ex_row) {
+                if (!is_array($ex_row)) {
+                    continue;
+                }
+                if (!array_key_exists('field_695e77f85bf44', $ex_row)) {
+                    $ex_place = !empty($ex_row['get_palce']) ? $ex_row['get_palce'] : (!empty($ex_row['get_place']) ? $ex_row['get_place'] : 'default');
+                    if ($ex_place === 'ex-blessing') {
+                        $ex_place = 'ex_blessing';
+                    }
+                    $ex_row['field_695e77f85bf44'] = $ex_place;
+                    unset($ex_row['get_palce'], $ex_row['get_place']);
+                }
+                if (!array_key_exists('field_695e783d5bf45', $ex_row)) {
+                    $ex_row['field_695e783d5bf45'] = '';
+                }
+            }
+            unset($ex_row);
+
+            foreach ($new_rows as &$n_row) {
+                if (!is_array($n_row)) {
+                    continue;
+                }
+                $n_place = !empty($n_row['get_palce']) ? $n_row['get_palce'] : (!empty($n_row['get_place']) ? $n_row['get_place'] : 'default');
+                if ($n_place === 'ex-blessing') {
+                    $n_place = 'ex_blessing';
+                }
+                $n_row['get_palce'] = $n_place;
+                unset($n_row['get_place']);
+
+                $is_blessing_place = ($n_place === 'blessing' || $n_place === 'ex_blessing');
+                if (!$is_blessing_place || !array_key_exists('need_blessing_point', $n_row)) {
+                    $n_row['need_blessing_point'] = '';
+                }
+            }
+            unset($n_row);
+        }
+
         // 新規行のサブフィールド名を再帰的に field_xxxxxx キーへ正規化
         if ($field_obj) {
             $new_rows = koto_convert_acf_rows_to_field_keys($new_rows, $field_obj);
