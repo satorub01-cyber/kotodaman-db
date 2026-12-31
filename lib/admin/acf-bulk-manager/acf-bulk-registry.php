@@ -1481,3 +1481,1101 @@ function koto_acf_bulk_save_groups_to_db_and_json($groups, $changed_group_keys)
         'errors'     => $errors,
     ];
 }
+
+// =================================================================
+// ACF標準UI（ネイティブフィールドグループエディタ）統合エンジン
+// =================================================================
+
+/**
+ * グループごとのデフォルト表示ベース箇所IDを返す。
+ *
+ * @param string $family_id 'skill' | 'trait'
+ * @return string
+ */
+function koto_acf_bulk_get_default_base_target($family_id)
+{
+    if ($family_id === 'skill') {
+        return 'sugo';
+    }
+    if ($family_id === 'trait') {
+        return 'first_trait';
+    }
+    $families = koto_acf_bulk_get_families();
+    if (!empty($families[$family_id]['targets'])) {
+        return (string) array_key_first($families[$family_id]['targets']);
+    }
+    return '';
+}
+
+/**
+ * acf-json 由来のサブフィールド配列を ACF 標準UI（acf-field-group/fields.php）向けに再帰準備する。
+ *
+ * 注意: acf_validate_field() は ID を int キャストするため、ID = key の設定は必ずその後に行う。
+ *
+ * @param array<int, array<string, mixed>> $sub_fields サブフィールド配列
+ * @param int|string $parent_id 親フィールドID（トップレベルは 0）
+ * @return array<int, array<string, mixed>>
+ */
+function koto_acf_bulk_prepare_fields_for_native_editor($sub_fields, $parent_id = 0)
+{
+    $prepared = [];
+    if (!is_array($sub_fields)) {
+        return $prepared;
+    }
+
+    foreach (array_values($sub_fields) as $idx => $sf) {
+        if (!is_array($sf)) {
+            continue;
+        }
+        $key = (string) ($sf['key'] ?? '');
+        $orig_subs = (isset($sf['sub_fields']) && is_array($sf['sub_fields'])) ? $sf['sub_fields'] : null;
+
+        if (function_exists('acf_validate_field')) {
+            $sf = acf_validate_field($sf);
+        }
+
+        if ($key !== '') {
+            $sf['key'] = $key;
+            $sf['ID'] = $key;
+        }
+        $sf['parent'] = $parent_id;
+        $sf['menu_order'] = $idx;
+
+        if ($orig_subs !== null) {
+            $sf['sub_fields'] = koto_acf_bulk_prepare_fields_for_native_editor($orig_subs, $sf['ID']);
+        }
+
+        $prepared[] = $sf;
+    }
+
+    return $prepared;
+}
+
+/**
+ * conditional_logic 生配列を ACF 保存形式（0-indexed OR×AND 配列、空なら 0）へ整形する。
+ *
+ * @param mixed $raw_cond 生の conditional_logic 値
+ * @return array<int, array<int, array<string, string>>>|int
+ */
+function koto_acf_bulk_clean_conditional_logic($raw_cond)
+{
+    if (!is_array($raw_cond) || empty($raw_cond)) {
+        return 0;
+    }
+
+    $groups = [];
+    foreach ($raw_cond as $or_group) {
+        if (!is_array($or_group)) {
+            continue;
+        }
+        $rules = [];
+        foreach ($or_group as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+            $ref_field = (string) ($rule['field'] ?? '');
+            $op = (string) ($rule['operator'] ?? '');
+            if ($ref_field === '' || $op === '') {
+                continue;
+            }
+            $clean_rule = [
+                'field'    => $ref_field,
+                'operator' => $op,
+            ];
+            if (!in_array($op, ['!=empty', '==empty'], true)) {
+                $clean_rule['value'] = (string) ($rule['value'] ?? '');
+            }
+            $rules[] = $clean_rule;
+        }
+        if (!empty($rules)) {
+            $groups[] = $rules;
+        }
+    }
+
+    return empty($groups) ? 0 : $groups;
+}
+
+/**
+ * ACF 標準UI から POST された生フィールド1件を ACF 標準パイプラインで正規化する（DBには書かない）。
+ *
+ * @param array<string, mixed> $raw_field unslash 済みの生フィールド配列
+ * @return array{field: array<string, mixed>, orig_key: string, orig_parent: string, menu_order: int, save: string}
+ */
+function koto_acf_bulk_normalize_native_field($raw_field)
+{
+    $orig_key = (string) ($raw_field['key'] ?? '');
+    $orig_parent = (string) ($raw_field['parent'] ?? '0');
+    $menu_order = isset($raw_field['menu_order']) ? (int) $raw_field['menu_order'] : 0;
+    $save = (string) ($raw_field['save'] ?? '');
+
+    $field = $raw_field;
+    unset($field['save']);
+
+    $field['conditional_logic'] = koto_acf_bulk_clean_conditional_logic($field['conditional_logic'] ?? 0);
+
+    if (function_exists('acf_validate_field') && function_exists('acf_parse_types') && function_exists('apply_filters')) {
+        $field = acf_validate_field($field);
+        $field = acf_parse_types($field);
+        $field['conditional_logic'] = koto_acf_bulk_clean_conditional_logic($field['conditional_logic'] ?? 0);
+        // 注: repeater / group の update_field フィルタは sub_fields を unset するため後段で復元する
+        $field = apply_filters('acf/update_field', $field);
+    } else {
+        // スタンドアロンテスト環境用フォールバック
+        $ftype = (string) ($field['type'] ?? 'text');
+        if (in_array($ftype, ['select', 'checkbox', 'radio', 'button_group'], true)) {
+            if (isset($field['choices']) && is_string($field['choices'])) {
+                $field['choices'] = koto_acf_bulk_parse_choices_text($field['choices']);
+            }
+            if ($ftype === 'checkbox' && isset($field['default_value']) && is_string($field['default_value'])) {
+                $parsed_def = koto_acf_bulk_parse_choices_text($field['default_value']);
+                $field['default_value'] = array_values(array_keys($parsed_def));
+            }
+        }
+        $int_keys = [
+            'required', 'multiple', 'allow_null', 'ui', 'ajax',
+            'allow_custom', 'save_custom', 'toggle', 'other_choice',
+            'save_other_choice', 'add_term', 'save_terms', 'load_terms',
+            'bidirectional', 'allow_in_bindings', 'open', 'multi_expand',
+            'endpoint',
+        ];
+        foreach ($int_keys as $ik) {
+            if (array_key_exists($ik, $field)) {
+                $field[$ik] = (int) $field[$ik];
+            }
+        }
+    }
+
+    // 実行時一時キーを除去
+    unset(
+        $field['ID'],
+        $field['parent'],
+        $field['prefix'],
+        $field['value'],
+        $field['menu_order'],
+        $field['id'],
+        $field['class'],
+        $field['_name'],
+        $field['_prepare'],
+        $field['_valid'],
+        $field['save']
+    );
+    $field['key'] = $orig_key;
+
+    return [
+        'field'       => $field,
+        'orig_key'    => $orig_key,
+        'orig_parent' => $orig_parent,
+        'menu_order'  => $menu_order,
+        'save'        => $save,
+    ];
+}
+
+/**
+ * サブフィールド配列（ネスト含む）から key ベース索引を再帰構築する。
+ *
+ * @param array<int, array<string, mixed>> $sub_fields サブフィールド配列
+ * @param string $parent_key 親キー（トップレベルは '0'）
+ * @param array<string, array<string, mixed>> $by_key 参照渡し
+ * @param array<string, string> $parent_by_key 参照渡し
+ * @return void
+ */
+function koto_acf_bulk_index_subfields_by_key($sub_fields, $parent_key, &$by_key, &$parent_by_key)
+{
+    if (!is_array($sub_fields)) {
+        return;
+    }
+    foreach ($sub_fields as $sf) {
+        if (!is_array($sf)) continue;
+        $k = (string) ($sf['key'] ?? '');
+        if ($k !== '') {
+            $by_key[$k] = $sf;
+            $parent_by_key[$k] = $parent_key;
+        }
+        if (!empty($sf['sub_fields']) && is_array($sf['sub_fields'])) {
+            koto_acf_bulk_index_subfields_by_key($sf['sub_fields'], $k, $by_key, $parent_by_key);
+        }
+    }
+}
+
+/**
+ * サブフィールドツリー（編集後ベース）から key => name マップを再帰収集する。
+ *
+ * @param array<int, array<string, mixed>> $sub_fields サブフィールド配列
+ * @param array<string, string> $map 参照渡し
+ * @return void
+ */
+function koto_acf_bulk_collect_tree_key_to_name($sub_fields, &$map)
+{
+    if (!is_array($sub_fields)) {
+        return;
+    }
+    foreach ($sub_fields as $sf) {
+        if (!is_array($sf)) continue;
+        $k = (string) ($sf['key'] ?? '');
+        $n = (string) ($sf['name'] ?? '');
+        if ($k !== '' && $n !== '') {
+            $map[$k] = $n;
+        }
+        if (!empty($sf['sub_fields']) && is_array($sf['sub_fields'])) {
+            koto_acf_bulk_collect_tree_key_to_name($sf['sub_fields'], $map);
+        }
+    }
+}
+
+/**
+ * ネストコンテナ内の子 sub_fields に対し、編集・追加・削除を再帰マージする。
+ *
+ * @param array<int, array<string, mixed>> $orig_subs 元の sub_fields
+ * @param string $parent_key 親フィールドキー
+ * @param array<string, array<int, array<string, mixed>>> $children_by_parent 正規化済み子エントリ群
+ * @param array<string, bool> $deleted_keys_map 削除キー集合
+ * @param array<string, array<string, mixed>> $orig_all_by_key 元全フィールド索引
+ * @param array<int, string> $warnings 参照渡し警告配列
+ * @param bool $allow_nested_change_flag 参照渡し：子に変更があったか
+ * @return array<int, array<string, mixed>>
+ */
+function koto_acf_bulk_rebuild_nested_subfields($orig_subs, $parent_key, $children_by_parent, $deleted_keys_map, $orig_all_by_key, &$warnings, &$allow_nested_change_flag)
+{
+    $no_name_types = ['accordion', 'tab', 'message'];
+    $orig_list = is_array($orig_subs) ? array_values($orig_subs) : [];
+    $saved_children = $children_by_parent[$parent_key] ?? [];
+    $saved_by_key = [];
+    foreach ($saved_children as $entry) {
+        $saved_by_key[$entry['orig_key']] = $entry;
+    }
+
+    $result = [];
+    $seen_keys = [];
+
+    foreach ($orig_list as $child) {
+        if (!is_array($child)) continue;
+        $ck = (string) ($child['key'] ?? '');
+        $cn = (string) ($child['name'] ?? '');
+        $seen_keys[$ck] = true;
+
+        if ($ck !== '' && isset($deleted_keys_map[$ck])) {
+            $allow_nested_change_flag = true;
+            continue;
+        }
+
+        $child_changed = false;
+        $orig_grand_subs = (isset($child['sub_fields']) && is_array($child['sub_fields'])) ? $child['sub_fields'] : null;
+
+        if ($ck !== '' && isset($saved_by_key[$ck])) {
+            $new_child = $saved_by_key[$ck]['field'];
+            $new_type = (string) ($new_child['type'] ?? '');
+            $new_name = (string) ($new_child['name'] ?? '');
+            if (!in_array($new_type, $no_name_types, true) && ($new_name === '' || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_-]*$/', $new_name))) {
+                $warnings[] = "ネスト内フィールド「{$ck}」の name（{$new_name}）が不正なため更新をスキップしました。";
+                $new_child = $child;
+            } elseif ($cn !== '' && $new_name !== $cn) {
+                $warnings[] = "ネスト内「{$cn}」→「{$new_name}」へのフィールド名変更は不整合防止のためスキップし、元の「{$cn}」を維持しました。";
+                $new_child['name'] = $cn;
+            }
+            $child_changed = true;
+            $allow_nested_change_flag = true;
+        } else {
+            $new_child = $child;
+        }
+
+        // 孫階層の再帰処理
+        $grand_changed = false;
+        if ($orig_grand_subs !== null || ($ck !== '' && !empty($children_by_parent[$ck]))) {
+            $rebuilt_grand = koto_acf_bulk_rebuild_nested_subfields(
+                $orig_grand_subs ?? [],
+                $ck,
+                $children_by_parent,
+                $deleted_keys_map,
+                $orig_all_by_key,
+                $warnings,
+                $grand_changed
+            );
+            if ($orig_grand_subs !== null || $grand_changed || !empty($rebuilt_grand)) {
+                $new_child['sub_fields'] = $rebuilt_grand;
+            }
+            if ($grand_changed) {
+                $allow_nested_change_flag = true;
+            }
+        }
+
+        $result[] = $new_child;
+    }
+
+    // 新規追加された子フィールド（menu_order 順）
+    $new_children = [];
+    foreach ($saved_children as $entry) {
+        $ek = $entry['orig_key'];
+        if (isset($seen_keys[$ek]) || isset($deleted_keys_map[$ek])) {
+            continue;
+        }
+        $new_children[] = $entry;
+    }
+    usort($new_children, static function ($a, $b) {
+        return $a['menu_order'] <=> $b['menu_order'];
+    });
+    foreach ($new_children as $entry) {
+        $new_child = $entry['field'];
+        $ek = $entry['orig_key'];
+        $new_type = (string) ($new_child['type'] ?? '');
+        $new_name = (string) ($new_child['name'] ?? '');
+        if (!in_array($new_type, $no_name_types, true) && ($new_name === '' || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_-]*$/', $new_name))) {
+            $warnings[] = "ネスト内新規フィールド「{$ek}」の name（{$new_name}）が不正なため追加をスキップしました。";
+            continue;
+        }
+        $grand_changed = false;
+        if (!empty($children_by_parent[$ek])) {
+            $new_child['sub_fields'] = koto_acf_bulk_rebuild_nested_subfields(
+                [],
+                $ek,
+                $children_by_parent,
+                $deleted_keys_map,
+                $orig_all_by_key,
+                $warnings,
+                $grand_changed
+            );
+        }
+        $result[] = $new_child;
+        $allow_nested_change_flag = true;
+    }
+
+    return $result;
+}
+
+/**
+ * ACF標準UIの POST データから、ベース箇所に対する差分チェンジセットを構築する。
+ *
+ * @param array<string, array<string, mixed>> $raw_acf_fields unslash 済み $_POST['acf_fields']
+ * @param array<int, array<string, mixed>> $base_sub_fields 編集前ベース箇所の sub_fields
+ * @param array<int, array<string, mixed>> $ordered_top_entries JS が記録したトップレベル順序 JSON デコード配列
+ * @param string|array<int, string> $delete_raw $_POST['_acf_delete_fields']（'|' 区切り）
+ * @return array<string, mixed>
+ */
+function koto_acf_bulk_build_native_changeset($raw_acf_fields, $base_sub_fields, $ordered_top_entries = [], $delete_raw = '')
+{
+    $no_name_types = ['accordion', 'tab', 'message'];
+    $warnings = [];
+
+    $orig_top_list = is_array($base_sub_fields) ? array_values($base_sub_fields) : [];
+    $orig_top_by_key = [];
+    foreach ($orig_top_list as $sf) {
+        if (!is_array($sf)) continue;
+        $k = (string) ($sf['key'] ?? '');
+        if ($k !== '') {
+            $orig_top_by_key[$k] = $sf;
+        }
+    }
+
+    $orig_all_by_key = [];
+    $orig_parent_by_key = [];
+    koto_acf_bulk_index_subfields_by_key($orig_top_list, '0', $orig_all_by_key, $orig_parent_by_key);
+
+    // 削除キー集合
+    $deleted_keys_map = [];
+    $del_tokens = is_array($delete_raw) ? $delete_raw : explode('|', (string) $delete_raw);
+    foreach ($del_tokens as $tok) {
+        $tok = trim((string) $tok);
+        if ($tok !== '' && $tok !== '0' && $tok !== 'acfcloneindex') {
+            $deleted_keys_map[$tok] = true;
+        }
+    }
+
+    // 正規化＆親子分類
+    $top_saved_by_key = [];
+    $children_by_parent = [];
+
+    if (is_array($raw_acf_fields)) {
+        foreach ($raw_acf_fields as $raw_entry) {
+            if (!is_array($raw_entry)) continue;
+            $raw_key = (string) ($raw_entry['key'] ?? '');
+            if ($raw_key === '' || $raw_key === 'acfcloneindex') {
+                continue;
+            }
+            if (isset($deleted_keys_map[$raw_key])) {
+                continue;
+            }
+            $raw_save = (string) ($raw_entry['save'] ?? '');
+            $is_new_key = !isset($orig_all_by_key[$raw_key]);
+            if ($raw_save !== 'settings' && !$is_new_key) {
+                continue;
+            }
+
+            $norm = koto_acf_bulk_normalize_native_field($raw_entry);
+            $p = $norm['orig_parent'];
+            if ($p === '' || $p === '0') {
+                $top_saved_by_key[$norm['orig_key']] = $norm;
+            } else {
+                $children_by_parent[$p][] = $norm;
+            }
+        }
+    }
+
+    // 順序配列の正規化
+    $order_list = [];
+    $order_index_by_key = [];
+    if (is_array($ordered_top_entries)) {
+        foreach (array_values($ordered_top_entries) as $oidx => $oe) {
+            if (!is_array($oe)) continue;
+            $ok = (string) ($oe['key'] ?? ($oe['id'] ?? ''));
+            if ($ok === '' || $ok === 'acfcloneindex' || isset($deleted_keys_map[$ok])) {
+                continue;
+            }
+            $order_list[] = [
+                'key'    => $ok,
+                'name'   => (string) ($oe['name'] ?? ''),
+                'is_new' => !empty($oe['is_new']) || !isset($orig_top_by_key[$ok]),
+            ];
+            $order_index_by_key[$ok] = count($order_list) - 1;
+        }
+    }
+
+    // 削除リスト（トップレベル既存のみ）
+    $deleted = [];
+    foreach (array_keys($deleted_keys_map) as $dk) {
+        if (!isset($orig_top_by_key[$dk])) {
+            continue;
+        }
+        $dname = (string) ($orig_top_by_key[$dk]['name'] ?? '');
+        if ($dname === '') {
+            $warnings[] = "無名フィールド（{$dk}）の削除は一括反映対象外です。";
+            continue;
+        }
+        $deleted[] = [
+            'orig_key' => $dk,
+            'name'     => $dname,
+        ];
+    }
+
+    // 既存トップレベルの更新チェック（親自身未編集でもネスト変更があれば含める）
+    $updated = [];
+    $effective_top_name_by_key = [];
+    foreach ($orig_top_list as $sf) {
+        if (!is_array($sf)) continue;
+        $k = (string) ($sf['key'] ?? '');
+        if ($k === '' || isset($deleted_keys_map[$k])) continue;
+        $orig_name = (string) ($sf['name'] ?? '');
+        $effective_top_name_by_key[$k] = $orig_name;
+
+        $orig_subs = (isset($sf['sub_fields']) && is_array($sf['sub_fields'])) ? $sf['sub_fields'] : null;
+        $nested_changed = false;
+        $rebuilt_subs = null;
+        if ($orig_subs !== null || !empty($children_by_parent[$k])) {
+            $rebuilt_subs = koto_acf_bulk_rebuild_nested_subfields(
+                $orig_subs ?? [],
+                $k,
+                $children_by_parent,
+                $deleted_keys_map,
+                $orig_all_by_key,
+                $warnings,
+                $nested_changed
+            );
+        }
+
+        $parent_edited = isset($top_saved_by_key[$k]);
+        if (!$parent_edited && !$nested_changed) {
+            continue;
+        }
+
+        if ($orig_name === '') {
+            $warnings[] = "無名フィールド（{$k}）の変更は他箇所との対応付けができないためスキップしました。";
+            continue;
+        }
+
+        if ($parent_edited) {
+            $new_field = $top_saved_by_key[$k]['field'];
+            $new_type = (string) ($new_field['type'] ?? '');
+            $new_name = (string) ($new_field['name'] ?? '');
+            if (!in_array($new_type, $no_name_types, true) && ($new_name === '' || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_-]*$/', $new_name))) {
+                $warnings[] = "「{$orig_name}」の新しいフィールド名（{$new_name}）が不正なため更新をスキップしました。";
+                continue;
+            }
+            if ($new_name !== $orig_name) {
+                $warnings[] = "「{$orig_name}」→「{$new_name}」へのフィールド名(name)変更は既存データ不整合を防ぐためスキップし、元の「{$orig_name}」を維持しました。";
+                $new_field['name'] = $orig_name;
+            }
+        } else {
+            $new_field = $sf;
+        }
+
+        if ($nested_changed && $rebuilt_subs !== null) {
+            $new_field['sub_fields'] = $rebuilt_subs;
+        } elseif ($orig_subs !== null) {
+            $new_field['sub_fields'] = $orig_subs;
+        }
+
+        $updated[] = [
+            'orig_key'        => $k,
+            'orig_name'       => $orig_name,
+            'field'           => $new_field,
+            'has_sub_changes' => $nested_changed,
+        ];
+    }
+
+    // 新規トップレベルの追加（order_list 順、なければ menu_order 順）
+    $new_top_entries = [];
+    foreach ($top_saved_by_key as $ek => $norm) {
+        if (isset($orig_top_by_key[$ek]) || isset($deleted_keys_map[$ek])) {
+            continue;
+        }
+        $new_top_entries[] = $norm;
+    }
+    usort($new_top_entries, static function ($a, $b) use ($order_index_by_key) {
+        $ia = $order_index_by_key[$a['orig_key']] ?? null;
+        $ib = $order_index_by_key[$b['orig_key']] ?? null;
+        if ($ia !== null && $ib !== null) return $ia <=> $ib;
+        if ($ia !== null) return -1;
+        if ($ib !== null) return 1;
+        return $a['menu_order'] <=> $b['menu_order'];
+    });
+
+    $added = [];
+    foreach ($new_top_entries as $norm) {
+        $ek = $norm['orig_key'];
+        $new_field = $norm['field'];
+        $new_type = (string) ($new_field['type'] ?? 'text');
+        $new_name = (string) ($new_field['name'] ?? '');
+        if (!in_array($new_type, $no_name_types, true) && ($new_name === '' || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_-]*$/', $new_name))) {
+            $warnings[] = "新規フィールド（{$ek}）の name（{$new_name}）が不正なため追加をスキップしました。";
+            continue;
+        }
+        if ($new_name !== '') {
+            $effective_top_name_by_key[$ek] = $new_name;
+        }
+
+        // 新規コンテナ内の子サブフィールド構築
+        if (!empty($children_by_parent[$ek])) {
+            $dummy_flag = false;
+            $new_field['sub_fields'] = koto_acf_bulk_rebuild_nested_subfields(
+                [],
+                $ek,
+                $children_by_parent,
+                $deleted_keys_map,
+                $orig_all_by_key,
+                $warnings,
+                $dummy_flag
+            );
+        }
+
+        // 挿入位置の算出（order_list 内の直前フィールドを参照）
+        $insert_mode = 'end';
+        $anchor_name = '';
+        $fallback_anchor_name = '';
+        if (isset($order_index_by_key[$ek])) {
+            $pos = $order_index_by_key[$ek];
+            $found_prev_named = '';
+            $found_prev_existing = '';
+            $found_next_existing = false;
+
+            for ($i = $pos - 1; $i >= 0; $i--) {
+                $pk = $order_list[$i]['key'];
+                $pname = $effective_top_name_by_key[$pk] ?? $order_list[$i]['name'];
+                if ($pname !== '' && $found_prev_named === '') {
+                    $found_prev_named = $pname;
+                }
+                if (!$order_list[$i]['is_new'] && $pname !== '' && $found_prev_existing === '') {
+                    $found_prev_existing = $pname;
+                }
+                if ($found_prev_named !== '' && $found_prev_existing !== '') {
+                    break;
+                }
+            }
+            for ($j = $pos + 1; $j < count($order_list); $j++) {
+                if (!$order_list[$j]['is_new']) {
+                    $found_next_existing = true;
+                    break;
+                }
+            }
+
+            if ($found_prev_named !== '') {
+                $insert_mode = 'after';
+                $anchor_name = $found_prev_named;
+                $fallback_anchor_name = $found_prev_existing;
+            } elseif ($found_next_existing) {
+                $insert_mode = 'start';
+            } else {
+                $insert_mode = 'end';
+            }
+        }
+
+        $added[] = [
+            'orig_key'             => $ek,
+            'field'                => $new_field,
+            'insert_mode'          => $insert_mode,
+            'anchor_name'          => $anchor_name,
+            'fallback_anchor_name' => $fallback_anchor_name,
+        ];
+    }
+
+    // 編集後ベース全体の key => name マップ（conditional_logic 解決用）
+    $base_key_to_name = [];
+    koto_acf_bulk_collect_tree_key_to_name($orig_top_list, $base_key_to_name);
+    foreach ($updated as $u) {
+        if (!empty($u['field']['sub_fields'])) {
+            koto_acf_bulk_collect_tree_key_to_name($u['field']['sub_fields'], $base_key_to_name);
+        }
+    }
+    foreach ($added as $a) {
+        $an = (string) ($a['field']['name'] ?? '');
+        if ($an !== '') {
+            $base_key_to_name[$a['orig_key']] = $an;
+        }
+        if (!empty($a['field']['sub_fields'])) {
+            koto_acf_bulk_collect_tree_key_to_name($a['field']['sub_fields'], $base_key_to_name);
+        }
+    }
+
+    // 並び順リスト（同期用）
+    $ordered_names = [];
+    foreach ($order_list as $oe) {
+        $oname = $effective_top_name_by_key[$oe['key']] ?? $oe['name'];
+        if ($oname !== '') {
+            $ordered_names[] = $oname;
+        }
+    }
+    $ordered_names = array_values(array_unique($ordered_names));
+
+    return [
+        'added'            => $added,
+        'updated'          => $updated,
+        'deleted'          => $deleted,
+        'ordered_names'    => $ordered_names,
+        'base_key_to_name' => $base_key_to_name,
+        'warnings'         => $warnings,
+    ];
+}
+
+/**
+ * 既存ターゲットフィールドに編集後ベースフィールドの属性をマージし、差分ラベル配列を返す。
+ *
+ * @param array<string, mixed> $cur_field ターゲット既存フィールド
+ * @param array<string, mixed> $edited_field 編集後ベースフィールド
+ * @param array<string, string> $dst_name_to_key ターゲット兄弟 name => key
+ * @param array<string, string> $dst_parent_key_type ['key' => string, 'type' => string]
+ * @param array<string, string> $base_k2n ベース key => name
+ * @param bool $sync_choices_union choices を和集合マージするか
+ * @param bool $has_sub_changes ネスト sub_fields に変更があるか
+ * @param array<string, bool> $used_keys 参照渡し
+ * @param array<int, string> $warnings 参照渡し
+ * @param string $target_label ログ用ターゲット名
+ * @return array{field: array<string, mixed>, diffs: array<int, string>}
+ */
+function koto_acf_bulk_merge_edited_field($cur_field, $edited_field, $dst_name_to_key, $dst_parent_key_type, $base_k2n, $sync_choices_union, $has_sub_changes, &$used_keys, &$warnings, $target_label)
+{
+    $fname = (string) ($cur_field['name'] ?? '');
+    $orig_key = (string) ($cur_field['key'] ?? '');
+    $orig_parent_repeater = $cur_field['parent_repeater'] ?? null;
+    $orig_sub_fields = (isset($cur_field['sub_fields']) && is_array($cur_field['sub_fields'])) ? $cur_field['sub_fields'] : null;
+
+    $merged = $edited_field;
+    $merged['key'] = $orig_key;
+    $merged['name'] = $fname;
+    if (($dst_parent_key_type['type'] ?? 'repeater') === 'repeater') {
+        $merged['parent_repeater'] = (string) ($dst_parent_key_type['key'] ?? '');
+    } elseif ($orig_parent_repeater !== null) {
+        $merged['parent_repeater'] = $orig_parent_repeater;
+    } else {
+        unset($merged['parent_repeater']);
+    }
+
+    // conditional_logic の張り替え
+    if (!empty($edited_field['conditional_logic']) && is_array($edited_field['conditional_logic'])) {
+        $remapped = koto_acf_bulk_remap_conditional_logic($edited_field['conditional_logic'], $base_k2n, $dst_name_to_key);
+        $merged['conditional_logic'] = $remapped['logic'];
+        if (!empty($remapped['unresolved'])) {
+            $warnings[] = "[条件注意] {$target_label}「{$fname}」: 参照先キーが解決できません（" . implode(', ', $remapped['unresolved']) . '）';
+        }
+        if (!empty($remapped['missing'])) {
+            $warnings[] = "[条件注意] {$target_label}「{$fname}」: 参照先フィールドが未存在のため該当条件をスキップ（" . implode(', ', $remapped['missing']) . '）';
+        }
+    } else {
+        $merged['conditional_logic'] = 0;
+    }
+
+    // choices のマージ / 置換
+    $ftype = (string) ($merged['type'] ?? '');
+    if (in_array($ftype, ['select', 'checkbox', 'radio', 'button_group'], true)) {
+        $old_choices = is_array($cur_field['choices'] ?? null) ? $cur_field['choices'] : [];
+        $new_choices = is_array($edited_field['choices'] ?? null) ? $edited_field['choices'] : [];
+        if ($sync_choices_union) {
+            $merged['choices'] = koto_acf_bulk_merge_choices($old_choices, $new_choices);
+        } else {
+            $merged['choices'] = $new_choices;
+        }
+    }
+
+    // ネスト sub_fields の保護・マージ
+    $sub_diff = false;
+    if (!$has_sub_changes) {
+        if ($orig_sub_fields !== null) {
+            $merged['sub_fields'] = $orig_sub_fields;
+        } else {
+            unset($merged['sub_fields']);
+        }
+    } elseif (isset($edited_field['sub_fields']) && is_array($edited_field['sub_fields'])) {
+        $target_children = $orig_sub_fields ?? [];
+        $target_child_maps = koto_acf_bulk_build_sibling_maps($target_children);
+        $base_child_k2n = $base_k2n;
+        $rebuilt_target_subs = [];
+
+        $merged_child_names = [];
+        foreach ($edited_field['sub_fields'] as $esf) {
+            if (!is_array($esf)) continue;
+            $ecn = (string) ($esf['name'] ?? '');
+            if ($ecn !== '' && isset($target_child_maps['name_to_idx'][$ecn])) {
+                $tidx = $target_child_maps['name_to_idx'][$ecn];
+                $tchild = $target_children[$tidx];
+                $merged_child_names[$ecn] = true;
+                $sub_res = koto_acf_bulk_merge_edited_field(
+                    $tchild,
+                    $esf,
+                    $target_child_maps['name_to_key'],
+                    ['key' => $orig_key, 'type' => $ftype],
+                    $base_child_k2n,
+                    $sync_choices_union,
+                    true,
+                    $used_keys,
+                    $warnings,
+                    $target_label . ' > ' . $fname
+                );
+                if (!empty($sub_res['diffs'])) {
+                    $sub_diff = true;
+                }
+                $rebuilt_target_subs[] = $sub_res['field'];
+            } elseif ($ecn !== '') {
+                $cloned_child = koto_acf_bulk_clone_field_deep(
+                    $esf,
+                    $orig_key,
+                    $ftype,
+                    $base_child_k2n,
+                    $target_child_maps['name_to_key'],
+                    $used_keys,
+                    $warnings
+                );
+                $target_child_maps['name_to_key'][$ecn] = $cloned_child['key'];
+                $merged_child_names[$ecn] = true;
+                $rebuilt_target_subs[] = $cloned_child;
+                $sub_diff = true;
+            }
+        }
+
+        // ターゲットにのみ存在する子サブフィールドは非破壊維持
+        foreach ($target_children as $tchild) {
+            $tcn = (string) ($tchild['name'] ?? '');
+            if ($tcn === '' || !isset($merged_child_names[$tcn])) {
+                $rebuilt_target_subs[] = $tchild;
+            }
+        }
+        $merged['sub_fields'] = $rebuilt_target_subs;
+    }
+
+    // 差分判定（人間が読みやすいプロパティラベルで集計）
+    $prop_labels = [
+        'label'             => 'ラベル',
+        'type'              => '型',
+        'instructions'      => '説明文',
+        'default_value'     => '初期値',
+        'required'          => '必須',
+        'choices'           => '選択肢',
+        'conditional_logic' => '表示条件',
+        'placeholder'       => 'プレースホルダー',
+        'wrapper'           => 'ラッパー',
+        'return_format'     => '返り値形式',
+        'multiple'          => '複数選択',
+        'allow_null'        => 'Null許可',
+        'ui'                => 'UI設定',
+        'layout'            => 'レイアウト',
+        'prepend'           => '前方テキスト',
+        'append'            => '後方テキスト',
+        'min'               => '最小値',
+        'max'               => '最大値',
+        'step'              => 'ステップ',
+        'rows'              => '行数',
+        'maxlength'         => '最大文字数',
+        'taxonomy'          => 'タクソノミー',
+        'field_type'        => '入力形式',
+    ];
+    $diffs = [];
+    $all_compare_keys = array_unique(array_merge(array_keys($cur_field), array_keys($merged)));
+    foreach ($all_compare_keys as $ck) {
+        if (in_array($ck, ['key', 'name', 'parent_repeater', 'sub_fields', 'ID', 'parent', 'prefix', 'menu_order', '_name', '_valid', '_prepare'], true)) {
+            continue;
+        }
+        $old_v = $cur_field[$ck] ?? null;
+        $new_v = $merged[$ck] ?? null;
+        if ($old_v !== $new_v) {
+            // 空文字・未設定・0（conditional_logic等）の表記ゆれを吸収
+            if ($ck === 'conditional_logic' && empty($old_v) && empty($new_v)) {
+                continue;
+            }
+            if (($old_v === null || $old_v === '') && ($new_v === null || $new_v === '')) {
+                continue;
+            }
+            $diffs[] = $prop_labels[$ck] ?? $ck;
+        }
+    }
+    if ($sub_diff) {
+        $diffs[] = 'サブフィールド';
+    }
+
+    return ['field' => $merged, 'diffs' => array_values(array_unique($diffs))];
+}
+
+/**
+ * ACF標準UIの差分チェンジセットを、選択された全書き込み先へ非破壊ルールで一括適用する。
+ *
+ * @param array<string, array<string, mixed>> $groups ロード済みグループ配列
+ * @param string $family_id 'skill' | 'trait'
+ * @param string $structure_id サブ構造ID
+ * @param string $base_target_id 表示ベース箇所ID
+ * @param array<int, string> $target_ids 書き込み先ターゲットID配列
+ * @param array<string, mixed> $changeset koto_acf_bulk_build_native_changeset() の返却値
+ * @param array<string, mixed> $options sync_choices_union / sync_order / allow_delete
+ * @param array<string, bool>|null $used_keys_override 単体テスト用使用済みキー集合
+ * @return array{groups: array<string, array<string, mixed>>, changed_group_keys: array<int, string>, logs: array<int, string>, warnings: array<int, string>}
+ */
+function koto_acf_bulk_apply_native_editor_changes($groups, $family_id, $structure_id, $base_target_id, $target_ids, $changeset, $options = [], $used_keys_override = null)
+{
+    $families = koto_acf_bulk_get_families();
+    $logs = [];
+    $warnings = is_array($changeset['warnings'] ?? null) ? $changeset['warnings'] : [];
+    $changed_keys = [];
+
+    if (!isset($families[$family_id]['structures'][$structure_id])) {
+        return ['groups' => $groups, 'changed_group_keys' => [], 'logs' => [], 'warnings' => array_merge($warnings, ['無効なグループまたはサブ構造です。'])];
+    }
+
+    $sync_choices_union = !empty($options['sync_choices_union']);
+    $sync_order = !empty($options['sync_order']);
+    $allow_delete = !empty($options['allow_delete']);
+
+    $family_def = $families[$family_id];
+    $structure_def = $family_def['structures'][$structure_id];
+    $used_keys = is_array($used_keys_override) ? $used_keys_override : koto_acf_bulk_collect_all_keys($groups);
+    $base_k2n = is_array($changeset['base_key_to_name'] ?? null) ? $changeset['base_key_to_name'] : [];
+
+    $added_list = is_array($changeset['added'] ?? null) ? $changeset['added'] : [];
+    $updated_list = is_array($changeset['updated'] ?? null) ? $changeset['updated'] : [];
+    $deleted_list = is_array($changeset['deleted'] ?? null) ? $changeset['deleted'] : [];
+    $ordered_names = is_array($changeset['ordered_names'] ?? null) ? $changeset['ordered_names'] : [];
+
+    foreach (array_values(array_unique($target_ids)) as $tid) {
+        if (!isset($structure_def['paths'][$tid])) {
+            continue;
+        }
+        $target_label = (string) ($family_def['targets'][$tid]['label'] ?? $tid);
+        $g_key = $family_def['targets'][$tid]['group_key'];
+        if (!isset($groups[$g_key])) {
+            $warnings[] = "[スキップ] {$target_label} のJSONが読み込まれていません。";
+            continue;
+        }
+        $container =& koto_acf_bulk_resolve_container_ref($groups[$g_key], $structure_def['paths'][$tid]);
+        if (!is_array($container) || !isset($container['sub_fields']) || !is_array($container['sub_fields'])) {
+            $warnings[] = "[スキップ] {$target_label} のコンテナ解決に失敗しました。";
+            continue;
+        }
+
+        $dst_parent_key = (string) ($container['key'] ?? '');
+        $dst_parent_type = (string) ($container['type'] ?? 'repeater');
+        $maps = koto_acf_bulk_build_sibling_maps($container['sub_fields']);
+
+        // 1. 新規追加（条件ロジックは全追加後に再解決して新規同士の参照にも対応）
+        $added_cond_pending = [];
+        foreach ($added_list as $item) {
+            $new_field = $item['field'];
+            $fname = (string) ($new_field['name'] ?? '');
+            if ($fname !== '') {
+                $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $fname, $tid);
+                if (!$prot['allowed']) {
+                    $warnings[] = "[固有保護スキップ] {$target_label}: 「{$fname}」は {$prot['reason']}";
+                    continue;
+                }
+                if (isset($maps['name_to_idx'][$fname])) {
+                    $warnings[] = "[既存スキップ] {$target_label} には既に「{$fname}」が存在するため追加をスキップしました。";
+                    continue;
+                }
+            }
+
+            $orig_cond = $new_field['conditional_logic'] ?? 0;
+            $field_no_cond = $new_field;
+            $field_no_cond['conditional_logic'] = 0;
+
+            $clone = koto_acf_bulk_clone_field_deep(
+                $field_no_cond,
+                $dst_parent_key,
+                $dst_parent_type,
+                $base_k2n,
+                $maps['name_to_key'],
+                $used_keys,
+                $warnings
+            );
+
+            $insert_mode = (string) ($item['insert_mode'] ?? 'end');
+            $anchor_name = (string) ($item['anchor_name'] ?? '');
+            $fallback_anchor = (string) ($item['fallback_anchor_name'] ?? '');
+            if ($insert_mode === 'after' && $anchor_name !== '' && !isset($maps['name_to_idx'][$anchor_name])) {
+                if ($fallback_anchor !== '' && isset($maps['name_to_idx'][$fallback_anchor])) {
+                    $anchor_name = $fallback_anchor;
+                } else {
+                    $insert_mode = 'end';
+                    $anchor_name = '';
+                }
+            }
+
+            $container['sub_fields'] = koto_acf_bulk_insert_subfield(
+                $container['sub_fields'],
+                $clone,
+                $insert_mode,
+                $anchor_name
+            );
+            $maps = koto_acf_bulk_build_sibling_maps($container['sub_fields']);
+            if (!empty($orig_cond) && is_array($orig_cond)) {
+                $added_cond_pending[] = [
+                    'key'       => $clone['key'],
+                    'name'      => $fname !== '' ? $fname : $clone['key'],
+                    'orig_cond' => $orig_cond,
+                ];
+            }
+
+            $changed_keys[$g_key] = true;
+            $pos_label = ($insert_mode === 'after' && $anchor_name !== '')
+                ? "「{$anchor_name}」の直後"
+                : ($insert_mode === 'start' ? '先頭' : '末尾');
+            $logs[] = "[追加] {$target_label} ← 「" . ($fname !== '' ? $fname : $new_field['label']) . "」（位置: {$pos_label} / 新キー: {$clone['key']}）";
+        }
+
+        // 新規追加フィールドの conditional_logic を全追加完了後のマップで解決
+        foreach ($added_cond_pending as $pend) {
+            $remapped = koto_acf_bulk_remap_conditional_logic($pend['orig_cond'], $base_k2n, $maps['name_to_key']);
+            if (!empty($remapped['unresolved'])) {
+                $warnings[] = "[条件注意] {$target_label}「{$pend['name']}」: 参照先キーが解決できません（" . implode(', ', $remapped['unresolved']) . '）';
+            }
+            if (!empty($remapped['missing'])) {
+                $warnings[] = "[条件注意] {$target_label}「{$pend['name']}」: 参照先フィールドが未存在のため該当条件をスキップ（" . implode(', ', $remapped['missing']) . '）';
+            }
+            foreach ($container['sub_fields'] as $idx => $sf) {
+                if (is_array($sf) && ($sf['key'] ?? '') === $pend['key']) {
+                    $container['sub_fields'][$idx]['conditional_logic'] = $remapped['logic'];
+                    break;
+                }
+            }
+        }
+
+        // 2. 既存更新
+        foreach ($updated_list as $upd) {
+            $orig_name = (string) ($upd['orig_name'] ?? '');
+            $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $orig_name, $tid);
+            if (!$prot['allowed']) {
+                $warnings[] = "[固有保護スキップ] {$target_label}: 「{$orig_name}」は {$prot['reason']}";
+                continue;
+            }
+            if (!isset($maps['name_to_idx'][$orig_name])) {
+                $warnings[] = "[未定義スキップ] {$target_label} に「{$orig_name}」が存在しないため更新をスキップしました。";
+                continue;
+            }
+
+            $idx = $maps['name_to_idx'][$orig_name];
+            $cur = $container['sub_fields'][$idx];
+            $merge_res = koto_acf_bulk_merge_edited_field(
+                $cur,
+                $upd['field'],
+                $maps['name_to_key'],
+                ['key' => $dst_parent_key, 'type' => $dst_parent_type],
+                $base_k2n,
+                $sync_choices_union,
+                !empty($upd['has_sub_changes']),
+                $used_keys,
+                $warnings,
+                $target_label
+            );
+
+            if (!empty($merge_res['diffs'])) {
+                $container['sub_fields'][$idx] = $merge_res['field'];
+                $changed_keys[$g_key] = true;
+                $logs[] = "[更新] {$target_label}「{$orig_name}」: " . implode(' / ', $merge_res['diffs']);
+            }
+        }
+
+        // 3. 削除（デフォルト無効・固有保護項目は常時保護）
+        foreach ($deleted_list as $del) {
+            $del_name = (string) ($del['name'] ?? '');
+            if ($del_name === '') continue;
+
+            if (!$allow_delete) {
+                $warnings[] = "[削除保護] {$target_label}「{$del_name}」: 「既存フィールドの削除を許可する」がOFFのため削除をスキップしました。";
+                continue;
+            }
+
+            $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $del_name, $tid);
+            if ($prot['protected']) {
+                $warnings[] = "[固有保護] {$target_label}「{$del_name}」: 固有保護フィールドのため削除できません（{$prot['reason']}）。";
+                continue;
+            }
+
+            $found_del = false;
+            foreach ($container['sub_fields'] as $idx => $sf) {
+                if (is_array($sf) && ($sf['name'] ?? '') === $del_name) {
+                    array_splice($container['sub_fields'], $idx, 1);
+                    $found_del = true;
+                    break;
+                }
+            }
+            if ($found_del) {
+                $changed_keys[$g_key] = true;
+                $logs[] = "[削除] {$target_label}「{$del_name}」";
+            }
+        }
+
+        // 4. 並び替え（チェックON時のみ・保護項目／固有項目／無名項目は元位置維持）
+        if ($sync_order && !empty($ordered_names)) {
+            $rank_map = array_flip(array_values($ordered_names));
+            $slots = [];
+            $movable = [];
+            $before_seq = [];
+
+            foreach ($container['sub_fields'] as $idx => $sf) {
+                if (!is_array($sf)) continue;
+                $fn = (string) ($sf['name'] ?? '');
+                $before_seq[] = $fn;
+                if ($fn === '' || !isset($rank_map[$fn])) {
+                    continue;
+                }
+                $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $fn, $tid);
+                if ($prot['protected']) {
+                    continue;
+                }
+                $slots[] = $idx;
+                $movable[] = ['name' => $fn, 'rank' => $rank_map[$fn], 'field' => $sf, 'orig_pos' => count($movable)];
+            }
+
+            if (count($movable) >= 2) {
+                usort($movable, static function ($a, $b) {
+                    if ($a['rank'] === $b['rank']) {
+                        return $a['orig_pos'] <=> $b['orig_pos'];
+                    }
+                    return $a['rank'] <=> $b['rank'];
+                });
+                $reordered = $container['sub_fields'];
+                foreach ($slots as $si => $slot_idx) {
+                    $reordered[$slot_idx] = $movable[$si]['field'];
+                }
+                $after_seq = [];
+                foreach ($reordered as $sf) {
+                    $after_seq[] = is_array($sf) ? (string) ($sf['name'] ?? '') : '';
+                }
+                if ($after_seq !== $before_seq) {
+                    $container['sub_fields'] = $reordered;
+                    $changed_keys[$g_key] = true;
+                    $logs[] = "[並び替え] {$target_label} の共通フィールド順序をベース箇所へ同期しました（固有・保護・無名項目は位置維持）。";
+                }
+            }
+        }
+
+        unset($container);
+    }
+
+    return [
+        'groups'             => $groups,
+        'changed_group_keys' => array_keys($changed_keys),
+        'logs'               => $logs,
+        'warnings'           => array_values(array_unique($warnings)),
+    ];
+}

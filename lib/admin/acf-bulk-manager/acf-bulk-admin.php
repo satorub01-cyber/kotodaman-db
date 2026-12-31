@@ -2,22 +2,71 @@
 /**
  * 管理者専用「ACF一括管理」管理画面UI
  *
- * 「キャラクター > ACF一括管理」にサブメニューを追加する（manage_options 専用）。
+ * 管理画面左サイドバー（DBエディタ直下）に独立メニュー「ACF一括管理」を追加する（manage_options 専用）。
+ * 3タブ構成: フィールド編集（ACF標準UI） / 同期・差分マトリクス / プリセット
  */
 
 if (!defined('ABSPATH')) exit;
 
+/**
+ * リクエストパラメータから現在のタブ・グループ・サブ構造・表示ベース箇所を解決する。
+ *
+ * @return array{tab: string, family_id: string, structure_id: string, base_target: string, families: array<string, mixed>, family_def: array<string, mixed>, structure_def: array<string, mixed>}
+ */
+function koto_acf_bulk_resolve_context()
+{
+    $allowed_tabs = ['edit', 'sync', 'preset'];
+    $tab = isset($_REQUEST['tab']) ? sanitize_key(wp_unslash((string) $_REQUEST['tab'])) : 'edit';
+    if (!in_array($tab, $allowed_tabs, true)) {
+        $tab = 'edit';
+    }
+
+    $families = koto_acf_bulk_get_families();
+    $family_id = isset($_REQUEST['family']) ? sanitize_key(wp_unslash((string) $_REQUEST['family'])) : 'skill';
+    if (!isset($families[$family_id])) {
+        $family_id = 'skill';
+    }
+    $family_def = $families[$family_id];
+    $structure_keys = array_keys($family_def['structures']);
+    $structure_id = isset($_REQUEST['structure']) ? sanitize_key(wp_unslash((string) $_REQUEST['structure'])) : $structure_keys[0];
+    if (!isset($family_def['structures'][$structure_id])) {
+        $structure_id = $structure_keys[0];
+    }
+    $structure_def = $family_def['structures'][$structure_id];
+
+    $default_base = koto_acf_bulk_get_default_base_target($family_id);
+    $base_target = isset($_REQUEST['base_target']) ? sanitize_key(wp_unslash((string) $_REQUEST['base_target'])) : $default_base;
+    if (!isset($structure_def['paths'][$base_target])) {
+        $base_target = isset($structure_def['paths'][$default_base])
+            ? $default_base
+            : (string) array_key_first($structure_def['paths']);
+    }
+
+    return [
+        'tab'           => $tab,
+        'family_id'     => $family_id,
+        'structure_id'  => $structure_id,
+        'base_target'   => $base_target,
+        'families'      => $families,
+        'family_def'    => $family_def,
+        'structure_def' => $structure_def,
+    ];
+}
+
 add_action('admin_menu', 'koto_acf_bulk_add_admin_page');
 function koto_acf_bulk_add_admin_page()
 {
-    $hook = add_submenu_page(
-        'edit.php?post_type=character',
+    $hook = add_menu_page(
         'ACF一括管理',
         'ACF一括管理',
         'manage_options',
         'koto-acf-bulk-manager',
-        'koto_render_acf_bulk_manager_page'
+        'koto_render_acf_bulk_manager_page',
+        'dashicons-forms',
+        31
     );
+
+    add_action('load-' . $hook, 'koto_acf_bulk_on_load_page');
 
     add_action('admin_enqueue_scripts', static function ($current_hook) use ($hook) {
         if ($current_hook !== $hook) {
@@ -29,62 +78,147 @@ function koto_acf_bulk_add_admin_page()
         $js_path  = $base_dir . '/acf-bulk-admin.js';
 
         if (file_exists($css_path)) {
+            $css_deps = wp_style_is('acf-field-group', 'enqueued') ? ['acf-field-group'] : [];
             wp_enqueue_style(
                 'koto-acf-bulk-admin',
                 $base_uri . '/acf-bulk-admin.css',
-                [],
+                $css_deps,
                 (string) filemtime($css_path)
             );
         }
         if (file_exists($js_path)) {
+            $js_deps = ['jquery'];
+            if (wp_script_is('acf-field-group', 'enqueued')) {
+                $js_deps[] = 'acf-field-group';
+            }
             wp_enqueue_script(
                 'koto-acf-bulk-admin',
                 $base_uri . '/acf-bulk-admin.js',
-                [],
+                $js_deps,
                 (string) filemtime($js_path),
                 true
             );
         }
-    });
+    }, 20);
 }
 
 /**
- * POST 送信された conditional_logic ビルダー配列を name ベース抽象配列へ正規化する。
+ * ページロード時の初期化（edit タブ時に ACF 標準UI アセットをロード）。
  *
- * @param mixed $raw_cond $_POST['cond_logic'] 等
- * @return array<int, array<int, array<string, string>>>
+ * @return void
  */
-function koto_acf_bulk_parse_posted_cond_logic($raw_cond)
+function koto_acf_bulk_on_load_page()
 {
-    if (!is_array($raw_cond)) {
-        return [];
+    $ctx = koto_acf_bulk_resolve_context();
+    if ($ctx['tab'] !== 'edit' || !function_exists('acf_enqueue_scripts')) {
+        return;
     }
-    $allowed_ops = ['==', '!=', '>', '<', '!=empty', '==empty'];
-    $out = [];
-    foreach ($raw_cond as $or_group) {
-        if (!is_array($or_group)) continue;
-        $rules = [];
-        foreach ($or_group as $rule) {
-            if (!is_array($rule)) continue;
-            $fname = sanitize_key((string) ($rule['field_name'] ?? ''));
-            $op = (string) ($rule['operator'] ?? '==');
-            if ($fname === '' || !in_array($op, $allowed_ops, true)) {
-                continue;
-            }
-            $item = [
-                'field_name' => $fname,
-                'operator'   => $op,
-            ];
-            if (!in_array($op, ['!=empty', '==empty'], true)) {
-                $item['value'] = sanitize_text_field(wp_unslash((string) ($rule['value'] ?? '')));
-            }
-            $rules[] = $item;
-        }
-        if (!empty($rules)) {
-            $out[] = $rules;
-        }
+
+    add_filter('admin_body_class', static function ($classes) {
+        return $classes . ' acf-admin-page acf-internal-post-type acf-admin-single-field-group koto-abm-native-acf';
+    });
+
+    acf_enqueue_scripts();
+
+    add_action('acf/input/admin_enqueue_scripts', 'koto_acf_bulk_enqueue_native_acf_assets');
+}
+
+/**
+ * ACF PRO 標準フィールドグループ編集UIの CSS/JS・ローカライズデータを読み込む。
+ *
+ * @return void
+ */
+function koto_acf_bulk_enqueue_native_acf_assets()
+{
+    wp_dequeue_script('autosave');
+    wp_enqueue_script('jquery-ui-sortable');
+    wp_enqueue_style('acf-field-group');
+    wp_enqueue_script('acf-field-group');
+
+    if (wp_style_is('acf-pro-field-group', 'registered')) {
+        wp_enqueue_style('acf-pro-field-group');
     }
-    return $out;
+    if (wp_script_is('acf-pro-field-group', 'registered')) {
+        wp_enqueue_script('acf-pro-field-group');
+    }
+
+    if (function_exists('acf_localize_text')) {
+        acf_localize_text([
+            'The string "field_" may not be used at the start of a field name' => esc_html__('The string "field_" may not be used at the start of a field name', 'acf'),
+            'This field cannot be moved until its changes have been saved'     => esc_html__('This field cannot be moved until its changes have been saved', 'acf'),
+            'Field group title is required'                                    => esc_html__('Field group title is required', 'acf'),
+            'Move field group to trash?'                                       => esc_html__('Move field group to trash?', 'acf'),
+            'No toggle fields available'                                       => esc_html__('No toggle fields available', 'acf'),
+            'Move Custom Field'                                                => esc_html__('Move Custom Field', 'acf'),
+            'Field moved to other group'                                       => esc_html__('Field moved to other group', 'acf'),
+            'Field groups linked successfully.'                                => esc_html__('Field groups linked successfully.', 'acf'),
+            'Checked'                                                          => esc_html__('Checked', 'acf'),
+            '(no label)'                                                       => esc_html__('(no label)', 'acf'),
+            '(this field)'                                                     => esc_html__('(this field)', 'acf'),
+            'copy'                                                             => esc_html__('copy', 'acf'),
+            'or'                                                               => esc_html__('or', 'acf'),
+            'Show this field group if'                                         => esc_html__('Show this field group if', 'acf'),
+            'Null'                                                             => esc_html__('Null', 'acf'),
+            'PRO Only'                                                         => esc_html__('PRO Only', 'acf'),
+            'Has any value'                                                    => esc_html__('Has any value', 'acf'),
+            'Has no value'                                                     => esc_html__('Has no value', 'acf'),
+            'Value is equal to'                                                => esc_html__('Value is equal to', 'acf'),
+            'Value is not equal to'                                            => esc_html__('Value is not equal to', 'acf'),
+            'Value matches pattern'                                            => esc_html__('Value matches pattern', 'acf'),
+            'Value contains'                                                   => esc_html__('Value contains', 'acf'),
+            'Value is greater than'                                            => esc_html__('Value is greater than', 'acf'),
+            'Value is less than'                                               => esc_html__('Value is less than', 'acf'),
+            'Selection is greater than'                                        => esc_html__('Selection is greater than', 'acf'),
+            'Selection is less than'                                           => esc_html__('Selection is less than', 'acf'),
+            'Relationship is equal to'                                         => esc_html__('Relationship is equal to', 'acf'),
+            'Relationship is not equal to'                                     => esc_html__('Relationship is not equal to', 'acf'),
+            'Relationships contain'                                            => esc_html__('Relationships contain', 'acf'),
+            'Relationships do not contain'                                     => esc_html__('Relationships do not contain', 'acf'),
+            'Post is equal to'                                                 => esc_html__('Post is equal to', 'acf'),
+            'Post is not equal to'                                             => esc_html__('Post is not equal to', 'acf'),
+            'Posts contain'                                                    => esc_html__('Posts contain', 'acf'),
+            'Posts do not contain'                                             => esc_html__('Posts do not contain', 'acf'),
+            'Has any post selected'                                            => esc_html__('Has any post selected', 'acf'),
+            'Has no post selected'                                             => esc_html__('Has no post selected', 'acf'),
+            'Has any relationship selected'                                    => esc_html__('Has any relationship selected', 'acf'),
+            'Has no relationship selected'                                     => esc_html__('Has no relationship selected', 'acf'),
+            'Page is equal to'                                                 => esc_html__('Page is equal to', 'acf'),
+            'Page is not equal to'                                             => esc_html__('Page is not equal to', 'acf'),
+            'Pages contain'                                                    => esc_html__('Pages contain', 'acf'),
+            'Pages do not contain'                                             => esc_html__('Pages do not contain', 'acf'),
+            'Has any page selected'                                            => esc_html__('Has any page selected', 'acf'),
+            'Has no page selected'                                             => esc_html__('Has no page selected', 'acf'),
+            'User is equal to'                                                 => esc_html__('User is equal to', 'acf'),
+            'User is not equal to'                                             => esc_html__('User is not equal to', 'acf'),
+            'Users contain'                                                    => esc_html__('Users contain', 'acf'),
+            'Users do not contain'                                             => esc_html__('Users do not contain', 'acf'),
+            'Has any user selected'                                            => esc_html__('Has any user selected', 'acf'),
+            'Has no user selected'                                             => esc_html__('Has no user selected', 'acf'),
+            'Term is equal to'                                                 => esc_html__('Term is equal to', 'acf'),
+            'Term is not equal to'                                             => esc_html__('Term is not equal to', 'acf'),
+            'Terms contain'                                                    => esc_html__('Terms contain', 'acf'),
+            'Terms do not contain'                                             => esc_html__('Terms do not contain', 'acf'),
+            'Has any term selected'                                            => esc_html__('Has any term selected', 'acf'),
+            'Has no term selected'                                             => esc_html__('Has no term selected', 'acf'),
+            'Type to search...'                                                => esc_html__('Type to search...', 'acf'),
+            'This Field'                                                       => esc_html__('This Field', 'acf'),
+        ]);
+    }
+
+    if (function_exists('acf_localize_data')) {
+        acf_localize_data([
+            'fieldTypes'          => function_exists('acf_get_field_types_info') ? acf_get_field_types_info() : [],
+            'fieldCategoriesL10n' => function_exists('acf_get_field_categories_i18n') ? acf_get_field_categories_i18n() : [],
+            'PROUpgradeURL'       => function_exists('acf_add_url_utm_tags') ? acf_add_url_utm_tags('https://www.advancedcustomfields.com/pro/', 'ACF upgrade', 'field-type-selection') : '',
+            'PROFieldTypes'       => function_exists('acf_get_pro_field_types') ? acf_get_pro_field_types() : [],
+            'PROLocationTypes'    => [
+                'block'        => esc_html__('Block', 'acf'),
+                'options_page' => esc_html__('Options Page', 'acf'),
+            ],
+        ]);
+    }
+
+    do_action('acf/field_group/admin_enqueue_scripts');
 }
 
 /**
@@ -155,18 +289,14 @@ function koto_render_acf_bulk_manager_page()
         wp_die('このページにアクセスする権限がありません。');
     }
 
-    $families = koto_acf_bulk_get_families();
-    $family_id = isset($_REQUEST['family']) ? sanitize_key(wp_unslash((string) $_REQUEST['family'])) : 'skill';
-    if (!isset($families[$family_id])) {
-        $family_id = 'skill';
-    }
-    $family_def = $families[$family_id];
-    $structure_keys = array_keys($family_def['structures']);
-    $structure_id = isset($_REQUEST['structure']) ? sanitize_key(wp_unslash((string) $_REQUEST['structure'])) : $structure_keys[0];
-    if (!isset($family_def['structures'][$structure_id])) {
-        $structure_id = $structure_keys[0];
-    }
-    $structure_def = $family_def['structures'][$structure_id];
+    $ctx = koto_acf_bulk_resolve_context();
+    $tab = $ctx['tab'];
+    $family_id = $ctx['family_id'];
+    $structure_id = $ctx['structure_id'];
+    $base_target = $ctx['base_target'];
+    $families = $ctx['families'];
+    $family_def = $ctx['family_def'];
+    $structure_def = $ctx['structure_def'];
 
     // 対象グループキーを集めて一括ロード
     $all_group_keys = [];
@@ -185,26 +315,72 @@ function koto_render_acf_bulk_manager_page()
         $exec_mode = sanitize_key(wp_unslash((string) ($_POST['exec_mode'] ?? 'dry_run')));
         $is_dry_run = ($exec_mode !== 'apply');
 
-        if ($action === 'hp_preset') {
-            $res = koto_acf_bulk_apply_hp_attack_preset_to_groups($groups);
-            $save_res = ['ok' => true, 'backup_dir' => '', 'saved' => [], 'errors' => []];
-            if (!$is_dry_run && !empty($res['changed_group_keys'])) {
-                $save_res = koto_acf_bulk_save_groups_to_db_and_json($res['groups'], $res['changed_group_keys']);
-                if ($save_res['ok']) {
-                    $groups = koto_acf_bulk_load_groups($all_group_keys);
-                }
+        if ($action === 'native_bulk_edit') {
+            $tab = 'edit';
+            $target_ids_raw = isset($_POST['edit_target_ids']) && is_array($_POST['edit_target_ids']) ? wp_unslash($_POST['edit_target_ids']) : [];
+            $target_ids = array_values(array_filter(array_map('sanitize_key', $target_ids_raw)));
+            $sync_choices_union = !empty($_POST['sync_choices_union']);
+            $sync_order = !empty($_POST['sync_order']);
+            $allow_delete = !empty($_POST['allow_delete']);
+            $order_raw = isset($_POST['koto_abm_field_order']) ? wp_unslash((string) $_POST['koto_abm_field_order']) : '[]';
+            $ordered_entries = json_decode($order_raw, true);
+            if (!is_array($ordered_entries)) {
+                $ordered_entries = [];
             }
-            $action_result = [
-                'title'      => 'HP依存攻撃 最小倍率フィールド一括セットアップ',
-                'dry_run'    => $is_dry_run,
-                'ok'         => $save_res['ok'],
-                'logs'       => $res['logs'],
-                'warnings'   => $res['warnings'],
-                'errors'     => $save_res['errors'],
-                'saved'      => $save_res['saved'],
-                'backup_dir' => $save_res['backup_dir'],
-            ];
+            $raw_acf_fields = isset($_POST['acf_fields']) && is_array($_POST['acf_fields']) ? wp_unslash($_POST['acf_fields']) : [];
+            $delete_raw = isset($_POST['_acf_delete_fields']) ? wp_unslash((string) $_POST['_acf_delete_fields']) : '';
+
+            $base_group_key = $family_def['targets'][$base_target]['group_key'];
+            $base_group_copy = $groups[$base_group_key] ?? [];
+            $base_container = !empty($base_group_copy) ? koto_acf_bulk_resolve_container_ref($base_group_copy, $structure_def['paths'][$base_target]) : null;
+            $base_sub_fields = (is_array($base_container) && !empty($base_container['sub_fields']) && is_array($base_container['sub_fields']))
+                ? $base_container['sub_fields']
+                : [];
+
+            if (empty($target_ids)) {
+                $action_result = [
+                    'title'    => 'ACF標準UI 一括反映',
+                    'dry_run'  => $is_dry_run,
+                    'ok'       => false,
+                    'logs'     => [],
+                    'warnings' => ['書き込み先を1箇所以上チェックしてください。'],
+                    'errors'   => [],
+                ];
+            } else {
+                $changeset = koto_acf_bulk_build_native_changeset($raw_acf_fields, $base_sub_fields, $ordered_entries, $delete_raw);
+                $res = koto_acf_bulk_apply_native_editor_changes(
+                    $groups,
+                    $family_id,
+                    $structure_id,
+                    $base_target,
+                    $target_ids,
+                    $changeset,
+                    [
+                        'sync_choices_union' => $sync_choices_union,
+                        'sync_order'         => $sync_order,
+                        'allow_delete'       => $allow_delete,
+                    ]
+                );
+                $save_res = ['ok' => true, 'backup_dir' => '', 'saved' => [], 'errors' => []];
+                if (!$is_dry_run && !empty($res['changed_group_keys'])) {
+                    $save_res = koto_acf_bulk_save_groups_to_db_and_json($res['groups'], $res['changed_group_keys']);
+                    if ($save_res['ok']) {
+                        $groups = koto_acf_bulk_load_groups($all_group_keys);
+                    }
+                }
+                $action_result = [
+                    'title'      => 'ACF標準UI 一括反映',
+                    'dry_run'    => $is_dry_run,
+                    'ok'         => $save_res['ok'],
+                    'logs'       => $res['logs'],
+                    'warnings'   => $res['warnings'],
+                    'errors'     => $save_res['errors'],
+                    'saved'      => $save_res['saved'],
+                    'backup_dir' => $save_res['backup_dir'],
+                ];
+            }
         } elseif ($action === 'union_sync') {
+            $tab = 'sync';
             $sync_fields_raw = isset($_POST['sync_fields']) && is_array($_POST['sync_fields']) ? wp_unslash($_POST['sync_fields']) : [];
             $sync_fields = array_values(array_filter(array_map('sanitize_text_field', $sync_fields_raw)));
             $sync_choices = !empty($_POST['sync_choices_union']);
@@ -238,174 +414,129 @@ function koto_render_acf_bulk_manager_page()
                     'backup_dir' => $save_res['backup_dir'],
                 ];
             }
-        } elseif ($action === 'add_field') {
-            $target_ids_raw = isset($_POST['target_ids']) && is_array($_POST['target_ids']) ? wp_unslash($_POST['target_ids']) : [];
-            $target_ids = array_values(array_filter(array_map('sanitize_key', $target_ids_raw)));
-            $spec = [
-                'name'              => trim(wp_unslash((string) ($_POST['new_name'] ?? ''))),
-                'label'             => trim(wp_unslash((string) ($_POST['new_label'] ?? ''))),
-                'type'              => sanitize_key(wp_unslash((string) ($_POST['new_type'] ?? 'text'))),
-                'instructions'      => wp_unslash((string) ($_POST['new_instructions'] ?? '')),
-                'default_value'     => wp_unslash((string) ($_POST['new_default_value'] ?? '')),
-                'insert_mode'       => sanitize_key(wp_unslash((string) ($_POST['new_insert_mode'] ?? 'end'))),
-                'anchor_name'       => sanitize_text_field(wp_unslash((string) ($_POST['new_anchor_name'] ?? ''))),
-                'choices'           => koto_acf_bulk_parse_choices_text(wp_unslash((string) ($_POST['new_choices'] ?? ''))),
-                'multiple'          => !empty($_POST['new_multiple']),
-                'return_format'     => sanitize_key(wp_unslash((string) ($_POST['new_return_format'] ?? 'value'))),
-                'taxonomy'          => sanitize_key(wp_unslash((string) ($_POST['new_taxonomy'] ?? 'attribute'))),
-                'field_type'        => sanitize_key(wp_unslash((string) ($_POST['new_field_type'] ?? 'checkbox'))),
-                'conditional_logic' => koto_acf_bulk_parse_posted_cond_logic($_POST['new_cond'] ?? []),
-            ];
-
-            if (empty($target_ids)) {
-                $action_result = [
-                    'title'    => 'サブフィールド新規一括追加',
-                    'dry_run'  => $is_dry_run,
-                    'ok'       => false,
-                    'logs'     => [],
-                    'warnings' => ['書き込み先を1箇所以上チェックしてください。'],
-                    'errors'   => [],
-                ];
-            } else {
-                $res = koto_acf_bulk_apply_add_field($groups, $family_id, $structure_id, $target_ids, $spec);
-                $save_res = ['ok' => true, 'backup_dir' => '', 'saved' => [], 'errors' => []];
-                if (!$is_dry_run && !empty($res['changed_group_keys'])) {
-                    $save_res = koto_acf_bulk_save_groups_to_db_and_json($res['groups'], $res['changed_group_keys']);
-                    if ($save_res['ok']) {
-                        $groups = koto_acf_bulk_load_groups($all_group_keys);
-                    }
+        } elseif ($action === 'hp_preset') {
+            $tab = 'preset';
+            $res = koto_acf_bulk_apply_hp_attack_preset_to_groups($groups);
+            $save_res = ['ok' => true, 'backup_dir' => '', 'saved' => [], 'errors' => []];
+            if (!$is_dry_run && !empty($res['changed_group_keys'])) {
+                $save_res = koto_acf_bulk_save_groups_to_db_and_json($res['groups'], $res['changed_group_keys']);
+                if ($save_res['ok']) {
+                    $groups = koto_acf_bulk_load_groups($all_group_keys);
                 }
-                $action_result = [
-                    'title'      => 'サブフィールド新規一括追加',
-                    'dry_run'    => $is_dry_run,
-                    'ok'         => $save_res['ok'] && !empty($res['logs']),
-                    'logs'       => $res['logs'],
-                    'warnings'   => $res['warnings'],
-                    'errors'     => $save_res['errors'],
-                    'saved'      => $save_res['saved'],
-                    'backup_dir' => $save_res['backup_dir'],
-                ];
             }
-        } elseif ($action === 'update_field') {
-            $target_ids_raw = isset($_POST['upd_target_ids']) && is_array($_POST['upd_target_ids']) ? wp_unslash($_POST['upd_target_ids']) : [];
-            $target_ids = array_values(array_filter(array_map('sanitize_key', $target_ids_raw)));
-            $field_name = sanitize_text_field(wp_unslash((string) ($_POST['upd_field_name'] ?? '')));
-            $updates = [
-                'update_label'        => !empty($_POST['upd_do_label']),
-                'label'               => wp_unslash((string) ($_POST['upd_label'] ?? '')),
-                'update_instructions' => !empty($_POST['upd_do_instructions']),
-                'instructions'        => wp_unslash((string) ($_POST['upd_instructions'] ?? '')),
-                'update_choices'      => !empty($_POST['upd_do_choices']),
-                'choices_mode'        => sanitize_key(wp_unslash((string) ($_POST['upd_choices_mode'] ?? 'merge'))),
-                'choices'             => koto_acf_bulk_parse_choices_text(wp_unslash((string) ($_POST['upd_choices'] ?? ''))),
-                'update_cond'         => !empty($_POST['upd_do_cond']),
-                'conditional_logic'   => koto_acf_bulk_parse_posted_cond_logic($_POST['upd_cond'] ?? []),
+            $action_result = [
+                'title'      => 'HP依存攻撃 最小倍率フィールド一括セットアップ',
+                'dry_run'    => $is_dry_run,
+                'ok'         => $save_res['ok'],
+                'logs'       => $res['logs'],
+                'warnings'   => $res['warnings'],
+                'errors'     => $save_res['errors'],
+                'saved'      => $save_res['saved'],
+                'backup_dir' => $save_res['backup_dir'],
             ];
-
-            if (empty($target_ids) || $field_name === '') {
-                $action_result = [
-                    'title'    => '既存サブフィールド一括更新',
-                    'dry_run'  => $is_dry_run,
-                    'ok'       => false,
-                    'logs'     => [],
-                    'warnings' => ['更新対象フィールドと書き込み先を指定してください。'],
-                    'errors'   => [],
-                ];
-            } else {
-                $res = koto_acf_bulk_apply_update_field($groups, $family_id, $structure_id, $target_ids, $field_name, $updates);
-                $save_res = ['ok' => true, 'backup_dir' => '', 'saved' => [], 'errors' => []];
-                if (!$is_dry_run && !empty($res['changed_group_keys'])) {
-                    $save_res = koto_acf_bulk_save_groups_to_db_and_json($res['groups'], $res['changed_group_keys']);
-                    if ($save_res['ok']) {
-                        $groups = koto_acf_bulk_load_groups($all_group_keys);
-                    }
-                }
-                $action_result = [
-                    'title'      => '既存サブフィールド一括更新',
-                    'dry_run'    => $is_dry_run,
-                    'ok'         => $save_res['ok'],
-                    'logs'       => $res['logs'],
-                    'warnings'   => $res['warnings'],
-                    'errors'     => $save_res['errors'],
-                    'saved'      => $save_res['saved'],
-                    'backup_dir' => $save_res['backup_dir'],
-                ];
-            }
         }
     }
 
-    // 最新の状態からマトリクスを構築
+    // 最新の状態からマトリクス・バッジ件数を構築
     $matrix = koto_acf_bulk_build_matrix($family_id, $structure_id, $groups);
+    $diff_count = 0;
+    foreach ($matrix['union_names'] as $fn) {
+        $row = $matrix['fields'][$fn];
+        if (!empty($row['missing_in']) || !empty($row['has_choice_diff'])) {
+            $diff_count++;
+        }
+    }
+
     $skill_matrix = koto_acf_bulk_build_matrix('skill', 'sugo_detail_loop', $groups);
     $hp_min_ready = isset($skill_matrix['fields']['waza_value_min']) && empty($skill_matrix['fields']['waza_value_min']['missing_in']);
     $hp_last_min_ready = isset($skill_matrix['fields']['waza_value_last_min']) && empty($skill_matrix['fields']['waza_value_last_min']['missing_in']);
     $hp_preset_done = ($hp_min_ready && $hp_last_min_ready);
 
-    // JS用の既存フィールドメタデータ
-    $fields_js_payload = [];
-    foreach ($matrix['union_names'] as $fn) {
-        $row = $matrix['fields'][$fn];
-        $allowed_targets = [];
-        foreach (array_keys($matrix['targets']) as $tid) {
-            $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $fn, $tid);
-            if ($prot['allowed']) {
-                $allowed_targets[] = $tid;
+    $page_url = admin_url('admin.php?page=koto-acf-bulk-manager');
+    $json_page_url = admin_url('edit.php?post_type=character&page=koto-json-reform');
+    $base_switch_url_tpl = add_query_arg([
+        'family'    => $family_id,
+        'structure' => $structure_id,
+        'tab'       => 'edit',
+    ], $page_url);
+
+    // edit タブ用のネイティブフィールド準備
+    $native_meta = [
+        'existing_keys'       => [],
+        'protected_keys'      => [],
+        'base_switch_base_url'=> $base_switch_url_tpl,
+    ];
+    $prepared_fields = [];
+    $base_group_key = $family_def['targets'][$base_target]['group_key'];
+    if ($tab === 'edit') {
+        $base_group_copy = $groups[$base_group_key] ?? [];
+        $base_container = !empty($base_group_copy) ? koto_acf_bulk_resolve_container_ref($base_group_copy, $structure_def['paths'][$base_target]) : null;
+        $raw_subs = (is_array($base_container) && !empty($base_container['sub_fields']) && is_array($base_container['sub_fields']))
+            ? $base_container['sub_fields']
+            : [];
+        $prepared_fields = koto_acf_bulk_prepare_fields_for_native_editor($raw_subs, 0);
+
+        foreach ($raw_subs as $sf) {
+            if (!is_array($sf)) continue;
+            $sk = (string) ($sf['key'] ?? '');
+            $sn = (string) ($sf['name'] ?? '');
+            if ($sk === '') continue;
+            $native_meta['existing_keys'][] = $sk;
+            if ($sn !== '') {
+                $prot = koto_acf_bulk_get_field_protection($family_def, $structure_def, $sn, $base_target);
+                if ($prot['protected']) {
+                    $native_meta['protected_keys'][$sk] = $prot['reason'];
+                }
             }
         }
-        $fields_js_payload[$fn] = [
-            'name'            => $fn,
-            'label'           => $row['label'],
-            'type'            => $row['type'],
-            'instructions'    => $row['instructions'],
-            'choices_text'    => koto_acf_bulk_format_choices_text($row['choices_union']),
-            'has_choices'     => in_array($row['type'], ['select', 'checkbox', 'radio'], true),
-            'sample_cond'     => $row['sample_cond'],
-            'protected'       => $row['protected'],
-            'protect_reason'  => $row['protect_reason'],
-            'allowed_targets' => $allowed_targets,
-        ];
     }
 
-    $sibling_options = [];
-    foreach ($matrix['union_names'] as $fn) {
-        $sibling_options[$fn] = $matrix['fields'][$fn]['label'] . ' (' . $fn . ')';
-    }
-    $page_url = admin_url('edit.php?post_type=character&page=koto-acf-bulk-manager');
-    $json_page_url = admin_url('edit.php?post_type=character&page=koto-json-reform');
+    $tab_items = [
+        'edit'   => ['label' => 'フィールド編集（ACF標準UI）', 'badge' => '', 'badge_cls' => ''],
+        'sync'   => [
+            'label'     => '同期・差分マトリクス',
+            'badge'     => $diff_count > 0 ? '差分 ' . $diff_count : '一致',
+            'badge_cls' => $diff_count > 0 ? 'koto-abm-badge-warn' : 'koto-abm-badge-ok',
+        ],
+        'preset' => [
+            'label'     => 'プリセット',
+            'badge'     => $hp_preset_done ? '追加済み' : '未適用',
+            'badge_cls' => $hp_preset_done ? 'koto-abm-badge-ok' : 'koto-abm-badge-warn',
+        ],
+    ];
     ?>
-    <div class="wrap koto-abm-wrap" data-fields-json="<?php echo esc_attr(wp_json_encode($fields_js_payload, JSON_UNESCAPED_UNICODE)); ?>" data-siblings-json="<?php echo esc_attr(wp_json_encode($sibling_options, JSON_UNESCAPED_UNICODE)); ?>">
+    <div class="wrap koto-abm-wrap" data-tab="<?php echo esc_attr($tab); ?>" data-native-meta="<?php echo esc_attr(wp_json_encode($native_meta, JSON_UNESCAPED_UNICODE)); ?>">
         <div class="koto-abm-header">
-            <div>
-                <h1>ACF一括管理（管理者専用）</h1>
-                <p class="koto-abm-lead">わざ系・とくせい系の重複リピーターに対し、<strong>既存フィールド・固有キーを絶対に失わない非破壊・和集合マージ</strong>で同期・追加・更新を行い、バックアップ作成のうえ DB と <code>acf-json</code> へ同時反映します。</p>
+            <div class="koto-abm-header-main">
+                <h1>ACF一括管理</h1>
+                <span class="koto-abm-header-sub">管理者専用・バックアップ先: <code>uploads/koto-acf-backups/</code></span>
             </div>
-            <div class="koto-abm-header-note">
-                バックアップ先: <code>uploads/koto-acf-backups/</code><br>
-                データ移行: <a href="<?php echo esc_url($json_page_url); ?>">検索用JSON生成ページ</a>
-            </div>
+            <a class="button" href="<?php echo esc_url($json_page_url); ?>">検索用JSON生成ページ</a>
         </div>
 
-        <?php koto_acf_bulk_render_result_panel($action_result); ?>
-
-        <!-- グループ・サブ構造選択 -->
-        <div class="koto-abm-card koto-abm-selector-card">
+        <!-- 共通1行コンテキストバー -->
+        <div class="koto-abm-context-bar">
             <div class="koto-abm-family-tabs">
                 <?php foreach ($families as $fid => $fdef): ?>
                     <?php
                     $first_st = array_key_first($fdef['structures']);
-                    $tab_url = add_query_arg(['family' => $fid, 'structure' => $first_st], $page_url);
+                    $fam_url = add_query_arg([
+                        'family'    => $fid,
+                        'structure' => $first_st,
+                        'tab'       => $tab,
+                    ], $page_url);
                     $active_cls = ($fid === $family_id) ? 'is-active' : '';
                     ?>
-                    <a class="koto-abm-tab <?php echo esc_attr($active_cls); ?>" href="<?php echo esc_url($tab_url); ?>">
+                    <a class="koto-abm-tab koto-abm-nav-confirm <?php echo esc_attr($active_cls); ?>" href="<?php echo esc_url($fam_url); ?>">
                         <?php echo esc_html($fdef['label']); ?>
                     </a>
                 <?php endforeach; ?>
             </div>
-            <form method="get" action="<?php echo esc_url(admin_url('edit.php')); ?>" class="koto-abm-structure-form">
-                <input type="hidden" name="post_type" value="character">
+            <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>" class="koto-abm-structure-form">
                 <input type="hidden" name="page" value="koto-acf-bulk-manager">
                 <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
-                <label for="koto-abm-structure-select">対象サブ構造:</label>
+                <input type="hidden" name="tab" value="<?php echo esc_attr($tab); ?>">
+                <label for="koto-abm-structure-select">サブ構造:</label>
                 <select id="koto-abm-structure-select" name="structure">
                     <?php foreach ($family_def['structures'] as $sid => $sdef): ?>
                         <option value="<?php echo esc_attr($sid); ?>" <?php selected($sid, $structure_id); ?>>
@@ -414,352 +545,265 @@ function koto_render_acf_bulk_manager_page()
                     <?php endforeach; ?>
                 </select>
                 <button type="submit" class="button">切替</button>
-                <span class="koto-abm-desc"><?php echo esc_html($family_def['description']); ?></span>
             </form>
         </div>
 
-        <!-- HP依存攻撃 最小倍率フィールド 一括セットアッププリセット -->
-        <div class="koto-abm-card koto-abm-preset-card">
-            <div class="koto-abm-preset-head">
-                <div>
-                    <h2>HP依存攻撃 最小倍率フィールド一括セットアップ</h2>
-                    <p>わざ・すごわざ・コトわざの3箇所（<code>sugo_detail_loop</code>）に <code>waza_value_min</code> / <code>waza_value_last_min</code> を非破壊追加し、既存の <code>waza_value_last</code> の表示条件を <code>hit_count &gt; 1</code> のみに統一します。</p>
+        <!-- 3タブナビゲーション -->
+        <nav class="koto-abm-main-tabs" aria-label="ACF一括管理タブ">
+            <?php foreach ($tab_items as $tk => $titem): ?>
+                <?php
+                $t_url = add_query_arg([
+                    'family'    => $family_id,
+                    'structure' => $structure_id,
+                    'tab'       => $tk,
+                ], $page_url);
+                $t_active = ($tk === $tab) ? 'is-active' : '';
+                ?>
+                <a class="koto-abm-main-tab koto-abm-nav-confirm <?php echo esc_attr($t_active); ?>" href="<?php echo esc_url($t_url); ?>">
+                    <span><?php echo esc_html($titem['label']); ?></span>
+                    <?php if ($titem['badge'] !== ''): ?>
+                        <span class="koto-abm-badge <?php echo esc_attr($titem['badge_cls']); ?>"><?php echo esc_html($titem['badge']); ?></span>
+                    <?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+
+        <?php koto_acf_bulk_render_result_panel($action_result); ?>
+
+        <?php if ($tab === 'edit'): ?>
+            <?php if (!function_exists('acf_get_view') || !function_exists('acf_form_data')): ?>
+                <div class="koto-abm-card">
+                    <div class="koto-abm-alert koto-abm-alert-err">ACF PRO が有効になっていないため、標準UIを読み込めません。</div>
                 </div>
-                <span class="koto-abm-badge <?php echo $hp_preset_done ? 'koto-abm-badge-ok' : 'koto-abm-badge-warn'; ?>">
-                    <?php echo $hp_preset_done ? '追加済み' : '未適用'; ?>
-                </span>
-            </div>
-            <form method="post" action="" class="koto-abm-inline-form">
-                <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
-                <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
-                <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
-                <input type="hidden" name="koto_abm_action" value="hp_preset">
-                <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run プレビュー</button>
-                <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="わざ・すごわざ・コトわざの3箇所にHP依存最小倍率フィールドを適用し、DBとacf-jsonへ即時反映します。バックアップは自動作成されます。よろしいですか？">DB＋acf-json に一括適用</button>
-            </form>
-        </div>
+            <?php else: ?>
+                <form id="post" method="post" action="" class="koto-abm-native-form">
+                    <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
+                    <input type="hidden" name="koto_abm_action" value="native_bulk_edit">
+                    <input type="hidden" name="tab" value="edit">
+                    <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
+                    <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
+                    <input type="hidden" name="base_target" value="<?php echo esc_attr($base_target); ?>">
+                    <input type="hidden" id="koto-abm-field-order" name="koto_abm_field_order" value="[]">
+                    <input type="hidden" id="koto-abm-exec-mode" name="exec_mode" value="dry_run">
 
-        <!-- セクション1: フィールド横断マトリクス＆不足フィールド同期 -->
-        <div class="koto-abm-card">
-            <h2>1. フィールド横断マトリクス ＆ 不足フィールド同期（非破壊・和集合）</h2>
-            <p class="koto-abm-hint">どれかの箇所にだけ存在する項目を不足箇所へコピーします。<strong>既存フィールドや固有保護項目（祝福専用・通常専用・コトわざ固有など）は絶対に削除・上書きされません。</strong></p>
+                    <!-- ACF fieldGroupManager.onSubmit による空タイトルブロックを回避 -->
+                    <div class="acf-title-wrap acf-hidden">
+                        <input type="hidden" id="title" value="koto-acf-bulk-manager">
+                    </div>
+                    <?php
+                    acf_form_data([
+                        'screen'        => 'field_group',
+                        'post_id'       => 0,
+                        'delete_fields' => 0,
+                        'validation'    => 0,
+                    ]);
+                    ?>
 
-            <form method="post" action="">
-                <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
-                <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
-                <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
-                <input type="hidden" name="koto_abm_action" value="union_sync">
-
-                <div class="koto-abm-table-toolbar">
-                    <button type="button" class="button koto-abm-check-diff-fields">差分あり項目をすべて選択</button>
-                    <button type="button" class="button koto-abm-uncheck-all-sync">選択解除</button>
-                    <label class="koto-abm-checkbox-inline">
-                        <input type="checkbox" name="sync_choices_union" value="1" checked>
-                        選択肢（<code>choices</code>）の差分も全箇所の和集合で統一する（既存選択肢は削除しません）
-                    </label>
-                </div>
-
-                <div class="koto-abm-table-scroll">
-                    <table class="widefat koto-abm-matrix-table">
-                        <thead>
-                            <tr>
-                                <th class="col-check">同期</th>
-                                <th>フィールド名 (name)</th>
-                                <th>ラベル / 型</th>
-                                <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
-                                    <th class="col-target"><?php echo esc_html($tinfo['label']); ?></th>
-                                <?php endforeach; ?>
-                                <th>差分・保護メモ</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($matrix['union_names'] as $fname): ?>
-                                <?php
-                                $row = $matrix['fields'][$fname];
-                                $has_missing = !empty($row['missing_in']);
-                                $has_diff = ($has_missing || $row['has_choice_diff']);
-                                $can_sync = ($has_missing || $row['has_choice_diff']);
-                                $tr_class = $has_missing ? 'is-missing-row' : ($row['has_choice_diff'] ? 'is-choice-diff' : '');
-                                ?>
-                                <tr class="<?php echo esc_attr($tr_class); ?>">
-                                    <td class="col-check">
-                                        <?php if ($can_sync): ?>
-                                            <input type="checkbox" class="koto-abm-sync-cb" name="sync_fields[]" value="<?php echo esc_attr($fname); ?>" data-has-diff="1">
-                                        <?php else: ?>
-                                            <span class="koto-abm-muted">-</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td><code><?php echo esc_html($fname); ?></code></td>
-                                    <td>
-                                        <?php echo esc_html($row['label']); ?>
-                                        <span class="koto-abm-type-tag"><?php echo esc_html($row['type']); ?></span>
-                                    </td>
+                    <!-- 上部操作バー -->
+                    <div class="koto-abm-card koto-abm-edit-controls">
+                        <div class="koto-abm-edit-controls-top">
+                            <div class="koto-abm-base-picker">
+                                <label for="koto-abm-base-target-select">表示ベース箇所:</label>
+                                <select id="koto-abm-base-target-select">
                                     <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
-                                        <td class="col-target">
-                                            <?php if (isset($row['present_in'][$tid])): ?>
-                                                <span class="koto-abm-cell-ok">○</span>
-                                            <?php elseif (in_array($tid, $row['blocked_in'], true)): ?>
-                                                <span class="koto-abm-cell-prot" title="<?php echo esc_attr($row['protect_reason']); ?>">保護</span>
-                                            <?php else: ?>
-                                                <span class="koto-abm-cell-miss">不足</span>
-                                            <?php endif; ?>
-                                        </td>
+                                        <option value="<?php echo esc_attr($tid); ?>" <?php selected($tid, $base_target); ?>>
+                                            <?php echo esc_html($tinfo['label']); ?>
+                                        </option>
                                     <?php endforeach; ?>
-                                    <td class="col-note">
-                                        <?php if ($has_missing): ?>
-                                            <span class="koto-abm-badge koto-abm-badge-warn">不足 <?php echo intval(count($row['missing_in'])); ?>箇所</span>
-                                        <?php endif; ?>
-                                        <?php if ($row['has_choice_diff']): ?>
-                                            <span class="koto-abm-badge koto-abm-badge-info">選択肢差あり</span>
-                                        <?php endif; ?>
-                                        <?php if ($row['protected']): ?>
-                                            <span class="koto-abm-badge koto-abm-badge-prot">固有保護</span>
-                                            <span class="koto-abm-note-text"><?php echo esc_html($row['protect_reason']); ?></span>
-                                        <?php endif; ?>
-                                        <?php if (!$has_missing && !$row['has_choice_diff'] && !$row['protected']): ?>
-                                            <span class="koto-abm-muted">一致</span>
-                                        <?php endif; ?>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="koto-abm-actions">
-                    <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run で差分確認</button>
-                    <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="選択した項目の不足箇所への追加（およびチェック時は選択肢の和集合マージ）をDBとacf-jsonへ即時反映します。よろしいですか？">選択項目を非破壊同期（DB＋acf-json）</button>
-                </div>
-            </form>
-        </div>
-
-        <!-- セクション2: サブフィールド新規一括追加 -->
-        <div class="koto-abm-card">
-            <h2>2. サブフィールド新規一括追加</h2>
-            <p class="koto-abm-hint">指定した書き込み先へ新しいサブフィールドを一括追加します。表示条件の参照先は兄弟フィールド名から各箇所固有の <code>field_xxxx</code> キーへ自動変換されます。</p>
-
-            <form method="post" action="" class="koto-abm-form">
-                <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
-                <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
-                <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
-                <input type="hidden" name="koto_abm_action" value="add_field">
-
-                <div class="koto-abm-field-row">
-                    <span class="koto-abm-label">書き込み先</span>
-                    <div class="koto-abm-control">
-                        <div class="koto-abm-target-buttons">
-                            <button type="button" class="button koto-abm-select-targets" data-scope="all" data-container="add-targets">全選択</button>
-                            <?php if ($family_id === 'trait'): ?>
-                                <button type="button" class="button koto-abm-select-targets" data-scope="normal" data-container="add-targets">通常系4箇所のみ</button>
-                                <button type="button" class="button koto-abm-select-targets" data-scope="blessing" data-container="add-targets">祝福系2箇所のみ</button>
-                            <?php endif; ?>
-                            <button type="button" class="button koto-abm-select-targets" data-scope="none" data-container="add-targets">解除</button>
+                                </select>
+                                <span class="koto-abm-note-inline">表示中の内容から新規追加・編集した項目だけを一括反映します。</span>
+                            </div>
+                            <div class="koto-abm-top-actions">
+                                <button type="submit" class="button button-secondary koto-abm-submit-mode" data-exec-mode="dry_run">Dry-Run で差分確認</button>
+                                <button type="submit" class="button button-primary koto-abm-submit-mode koto-abm-confirm-apply" data-exec-mode="apply" data-confirm-msg="ACF標準UIで変更・追加した項目を選択した書き込み先へ適用し、バックアップ作成のうえ DB と acf-json へ即時反映します。よろしいですか？">DB＋acf-json に一括適用</button>
+                            </div>
                         </div>
-                        <div class="koto-abm-target-checks" id="add-targets">
-                            <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
-                                <label class="koto-abm-checkbox-inline">
-                                    <input type="checkbox" name="target_ids[]" value="<?php echo esc_attr($tid); ?>" data-variant="<?php echo esc_attr($tinfo['variant']); ?>" checked>
-                                    <?php echo esc_html($tinfo['label']); ?>
-                                </label>
-                            <?php endforeach; ?>
+
+                        <div class="koto-abm-target-row">
+                            <span class="koto-abm-label">書き込み先:</span>
+                            <div class="koto-abm-target-buttons">
+                                <button type="button" class="button button-small koto-abm-select-targets" data-scope="all" data-container="edit-targets">全選択</button>
+                                <?php if ($family_id === 'trait'): ?>
+                                    <button type="button" class="button button-small koto-abm-select-targets" data-scope="normal" data-container="edit-targets">通常系4箇所のみ</button>
+                                    <button type="button" class="button button-small koto-abm-select-targets" data-scope="blessing" data-container="edit-targets">祝福系2箇所のみ</button>
+                                <?php endif; ?>
+                                <button type="button" class="button button-small koto-abm-select-targets" data-scope="none" data-container="edit-targets">解除</button>
+                            </div>
+                            <div class="koto-abm-target-checks" id="edit-targets">
+                                <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
+                                    <label class="koto-abm-checkbox-inline">
+                                        <input type="checkbox" name="edit_target_ids[]" value="<?php echo esc_attr($tid); ?>" data-variant="<?php echo esc_attr($tinfo['variant']); ?>" checked>
+                                        <?php echo esc_html($tinfo['label']); ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
-                    </div>
-                </div>
 
-                <div class="koto-abm-grid-2">
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_name">フィールド名 (name)</label>
-                        <input id="new_name" name="new_name" type="text" class="regular-text" placeholder="例: waza_value_min" required pattern="[a-zA-Z_][a-zA-Z0-9_]*">
-                    </div>
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_label">ラベル (label)</label>
-                        <input id="new_label" name="new_label" type="text" class="regular-text" placeholder="例: 最小倍率（HP依存）" required>
-                    </div>
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_type">フィールド型 (type)</label>
-                        <select id="new_type" name="new_type" class="koto-abm-type-select" data-prefix="new">
-                            <option value="text">text（テキスト）</option>
-                            <option value="number">number（数値）</option>
-                            <option value="textarea">textarea（複数行テキスト）</option>
-                            <option value="select">select（プルダウン）</option>
-                            <option value="checkbox">checkbox（チェックボックス）</option>
-                            <option value="radio">radio（ラジオボタン）</option>
-                            <option value="true_false">true_false（真偽値）</option>
-                            <option value="taxonomy">taxonomy（タクソノミー）</option>
-                        </select>
-                    </div>
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_default_value">初期値</label>
-                        <input id="new_default_value" name="new_default_value" type="text" class="regular-text" value="">
-                    </div>
-                </div>
-
-                <div class="koto-abm-field-row">
-                    <label class="koto-abm-label" for="new_instructions">説明文 (instructions)</label>
-                    <textarea id="new_instructions" name="new_instructions" rows="2" class="large-text"></textarea>
-                </div>
-
-                <div class="koto-abm-grid-2">
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_insert_mode">挿入位置</label>
-                        <select id="new_insert_mode" name="new_insert_mode">
-                            <option value="end">末尾に追加</option>
-                            <option value="start">先頭（アコーディオン直後）に追加</option>
-                            <option value="before">指定フィールドの直前</option>
-                            <option value="after">指定フィールドの直後</option>
-                        </select>
-                    </div>
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_anchor_name">基準フィールド（直前／直後選択時）</label>
-                        <select id="new_anchor_name" name="new_anchor_name">
-                            <option value="">（指定なし）</option>
-                            <?php foreach ($sibling_options as $fn => $flabel): ?>
-                                <option value="<?php echo esc_attr($fn); ?>"><?php echo esc_html($flabel); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="koto-abm-type-extra is-hidden" data-for-prefix="new" data-types="select,checkbox,radio">
-                    <div class="koto-abm-field-row">
-                        <label class="koto-abm-label" for="new_choices">選択肢 (1行1項目: <code>value : label</code>)</label>
-                        <textarea id="new_choices" name="new_choices" rows="4" class="large-text" placeholder="hp_up : 残りHPが多いほど上昇&#10;hp_down : 残りHPが少ないほど上昇"></textarea>
-                    </div>
-                    <div class="koto-abm-grid-2">
-                        <div class="koto-abm-field-row">
-                            <label class="koto-abm-label" for="new_return_format">返り値形式</label>
-                            <select id="new_return_format" name="new_return_format">
-                                <option value="value">value</option>
-                                <option value="label">label</option>
-                                <option value="array">array</option>
-                            </select>
-                        </div>
-                        <div class="koto-abm-field-row">
+                        <div class="koto-abm-options-row">
                             <label class="koto-abm-checkbox-inline">
-                                <input type="checkbox" name="new_multiple" value="1">
-                                複数選択を許可（select時）
+                                <input type="checkbox" name="sync_choices_union" value="1">
+                                選択肢は既存を消さない和集合マージにする
+                            </label>
+                            <label class="koto-abm-checkbox-inline">
+                                <input type="checkbox" name="sync_order" value="1">
+                                既存フィールドの並び順変更も他箇所へ同期する
+                            </label>
+                            <label class="koto-abm-checkbox-inline koto-abm-opt-danger">
+                                <input type="checkbox" id="koto-abm-allow-delete" name="allow_delete" value="1">
+                                既存フィールドの削除を許可する（固有保護項目は常時削除不可）
                             </label>
                         </div>
                     </div>
-                </div>
 
-                <div class="koto-abm-type-extra is-hidden" data-for-prefix="new" data-types="taxonomy">
-                    <div class="koto-abm-grid-2">
-                        <div class="koto-abm-field-row">
-                            <label class="koto-abm-label" for="new_taxonomy">タクソノミースラッグ</label>
-                            <input id="new_taxonomy" name="new_taxonomy" type="text" class="regular-text" value="attribute">
+                    <!-- ACF標準フィールドエディタ -->
+                    <?php
+                    $GLOBALS['field_group'] = [
+                        'ID'     => 0,
+                        'key'    => $base_group_key,
+                        'title'  => 'ACF Bulk Manager',
+                        'active' => true,
+                    ];
+                    ?>
+                    <div id="acf-field-group-fields" class="postbox koto-abm-acf-box show-field-keys show-field-settings-tabs">
+                        <div class="postbox-header">
+                            <h2 class="hndle">
+                                <?php echo esc_html($matrix['targets'][$base_target]['label'] . ' / ' . $structure_def['label']); ?>
+                                （<?php echo intval(count($prepared_fields)); ?>件）
+                            </h2>
                         </div>
-                        <div class="koto-abm-field-row">
-                            <label class="koto-abm-label" for="new_field_type">入力形式</label>
-                            <select id="new_field_type" name="new_field_type">
-                                <option value="checkbox">checkbox</option>
-                                <option value="multi_select">multi_select</option>
-                                <option value="select">select</option>
-                                <option value="radio">radio</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="koto-abm-field-row">
-                    <span class="koto-abm-label">表示条件 (OR × AND)</span>
-                    <div class="koto-abm-control">
-                        <div class="koto-abm-cond-builder" id="new-cond-builder" data-input-name="new_cond"></div>
-                        <button type="button" class="button koto-abm-add-or-group" data-builder="new-cond-builder">+ 条件グループ（OR）を追加</button>
-                    </div>
-                </div>
-
-                <div class="koto-abm-actions">
-                    <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run で追加内容確認</button>
-                    <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="選択した書き込み先へ新規サブフィールドを追加し、DBとacf-jsonへ即時反映します。よろしいですか？">一括追加を実行（DB＋acf-json）</button>
-                </div>
-            </form>
-        </div>
-
-        <!-- セクション3: 既存サブフィールドの一括更新 -->
-        <div class="koto-abm-card">
-            <h2>3. 既存サブフィールドの一括更新（チェックした属性のみ更新）</h2>
-            <p class="koto-abm-hint">チェックを入れた属性だけを複数箇所へ反映します。選択肢（<code>choices</code>）はデフォルトで<strong>非破壊マージ（既存選択肢を残して追加）</strong>です。</p>
-
-            <form method="post" action="" class="koto-abm-form">
-                <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
-                <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
-                <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
-                <input type="hidden" name="koto_abm_action" value="update_field">
-
-                <div class="koto-abm-field-row">
-                    <label class="koto-abm-label" for="upd_field_name">更新対象フィールド</label>
-                    <select id="upd_field_name" name="upd_field_name" class="regular-text" required>
-                        <option value="">-- 選択してください --</option>
-                        <?php foreach ($sibling_options as $fn => $flabel): ?>
-                            <option value="<?php echo esc_attr($fn); ?>"><?php echo esc_html($flabel); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="koto-abm-alert koto-abm-alert-warn is-hidden" id="upd-protect-notice"></div>
-
-                <div class="koto-abm-field-row">
-                    <span class="koto-abm-label">書き込み先</span>
-                    <div class="koto-abm-control">
-                        <div class="koto-abm-target-buttons">
-                            <button type="button" class="button koto-abm-select-targets" data-scope="all" data-container="upd-targets">全選択</button>
-                            <?php if ($family_id === 'trait'): ?>
-                                <button type="button" class="button koto-abm-select-targets" data-scope="normal" data-container="upd-targets">通常系4箇所のみ</button>
-                                <button type="button" class="button koto-abm-select-targets" data-scope="blessing" data-container="upd-targets">祝福系2箇所のみ</button>
-                            <?php endif; ?>
-                            <button type="button" class="button koto-abm-select-targets" data-scope="none" data-container="upd-targets">解除</button>
-                        </div>
-                        <div class="koto-abm-target-checks" id="upd-targets">
-                            <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
-                                <label class="koto-abm-checkbox-inline">
-                                    <input type="checkbox" name="upd_target_ids[]" value="<?php echo esc_attr($tid); ?>" data-variant="<?php echo esc_attr($tinfo['variant']); ?>" checked>
-                                    <?php echo esc_html($tinfo['label']); ?>
-                                </label>
-                            <?php endforeach; ?>
+                        <div class="inside">
+                            <?php
+                            acf_get_view('acf-field-group/fields', [
+                                'fields' => $prepared_fields,
+                                'parent' => 0,
+                            ]);
+                            ?>
                         </div>
                     </div>
-                </div>
 
-                <div class="koto-abm-update-block">
-                    <label class="koto-abm-update-toggle">
-                        <input type="checkbox" name="upd_do_label" value="1"> ラベルを更新
-                    </label>
-                    <input type="text" id="upd_label" name="upd_label" class="regular-text" placeholder="新しいラベル">
-                </div>
-
-                <div class="koto-abm-update-block">
-                    <label class="koto-abm-update-toggle">
-                        <input type="checkbox" name="upd_do_instructions" value="1"> 説明文を更新
-                    </label>
-                    <textarea id="upd_instructions" name="upd_instructions" rows="2" class="large-text"></textarea>
-                </div>
-
-                <div class="koto-abm-update-block">
-                    <label class="koto-abm-update-toggle">
-                        <input type="checkbox" name="upd_do_choices" value="1"> 選択肢 (choices) を更新
-                    </label>
-                    <div class="koto-abm-radio-row">
-                        <label><input type="radio" name="upd_choices_mode" value="merge" checked> 非破壊マージ（既存全選択肢を保持＋入力値を追加）</label>
-                        <label><input type="radio" name="upd_choices_mode" value="replace"> 入力値で置換（注意：未記載の選択肢は消えます）</label>
+                    <div class="koto-abm-bottom-actions">
+                        <button type="submit" class="button button-secondary koto-abm-submit-mode" data-exec-mode="dry_run">Dry-Run で差分確認</button>
+                        <button type="submit" class="button button-primary koto-abm-submit-mode koto-abm-confirm-apply" data-exec-mode="apply" data-confirm-msg="ACF標準UIで変更・追加した項目を選択した書き込み先へ適用し、バックアップ作成のうえ DB と acf-json へ即時反映します。よろしいですか？">DB＋acf-json に一括適用</button>
                     </div>
-                    <textarea id="upd_choices" name="upd_choices" rows="5" class="large-text" placeholder="value : label"></textarea>
-                </div>
+                </form>
+            <?php endif; ?>
 
-                <div class="koto-abm-update-block">
-                    <label class="koto-abm-update-toggle">
-                        <input type="checkbox" name="upd_do_cond" value="1"> 表示条件 (conditional_logic) を更新
-                    </label>
-                    <div class="koto-abm-cond-builder" id="upd-cond-builder" data-input-name="upd_cond"></div>
-                    <button type="button" class="button koto-abm-add-or-group" data-builder="upd-cond-builder">+ 条件グループ（OR）を追加</button>
-                </div>
+        <?php elseif ($tab === 'sync'): ?>
+            <div class="koto-abm-card">
+                <h2>フィールド横断マトリクス ＆ 不足フィールド同期（非破壊・和集合）</h2>
+                <p class="koto-abm-hint">どれかの箇所にだけ存在する項目を不足箇所へコピーします。<strong>既存フィールドや固有保護項目（祝福専用・通常専用・コトわざ固有など）は絶対に削除・上書きされません。</strong></p>
 
-                <div class="koto-abm-actions">
-                    <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run で更新内容確認</button>
-                    <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="チェックした属性を選択箇所へ一括更新し、DBとacf-jsonへ即時反映します。よろしいですか？">一括更新を実行（DB＋acf-json）</button>
+                <form method="post" action="">
+                    <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
+                    <input type="hidden" name="tab" value="sync">
+                    <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
+                    <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
+                    <input type="hidden" name="koto_abm_action" value="union_sync">
+
+                    <div class="koto-abm-table-toolbar">
+                        <button type="button" class="button koto-abm-check-diff-fields">差分あり項目をすべて選択</button>
+                        <button type="button" class="button koto-abm-uncheck-all-sync">選択解除</button>
+                        <label class="koto-abm-checkbox-inline">
+                            <input type="checkbox" name="sync_choices_union" value="1" checked>
+                            選択肢（<code>choices</code>）の差分も全箇所の和集合で統一する（既存選択肢は削除しません）
+                        </label>
+                    </div>
+
+                    <div class="koto-abm-table-scroll">
+                        <table class="widefat koto-abm-matrix-table">
+                            <thead>
+                                <tr>
+                                    <th class="col-check">同期</th>
+                                    <th>フィールド名 (name)</th>
+                                    <th>ラベル / 型</th>
+                                    <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
+                                        <th class="col-target"><?php echo esc_html($tinfo['label']); ?></th>
+                                    <?php endforeach; ?>
+                                    <th>差分・保護メモ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($matrix['union_names'] as $fname): ?>
+                                    <?php
+                                    $row = $matrix['fields'][$fname];
+                                    $has_missing = !empty($row['missing_in']);
+                                    $can_sync = ($has_missing || $row['has_choice_diff']);
+                                    $tr_class = $has_missing ? 'is-missing-row' : ($row['has_choice_diff'] ? 'is-choice-diff' : '');
+                                    ?>
+                                    <tr class="<?php echo esc_attr($tr_class); ?>">
+                                        <td class="col-check">
+                                            <?php if ($can_sync): ?>
+                                                <input type="checkbox" class="koto-abm-sync-cb" name="sync_fields[]" value="<?php echo esc_attr($fname); ?>" data-has-diff="1">
+                                            <?php else: ?>
+                                                <span class="koto-abm-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><code><?php echo esc_html($fname); ?></code></td>
+                                        <td>
+                                            <?php echo esc_html($row['label']); ?>
+                                            <span class="koto-abm-type-tag"><?php echo esc_html($row['type']); ?></span>
+                                        </td>
+                                        <?php foreach ($matrix['targets'] as $tid => $tinfo): ?>
+                                            <td class="col-target">
+                                                <?php if (isset($row['present_in'][$tid])): ?>
+                                                    <span class="koto-abm-cell-ok">○</span>
+                                                <?php elseif (in_array($tid, $row['blocked_in'], true)): ?>
+                                                    <span class="koto-abm-cell-prot" title="<?php echo esc_attr($row['protect_reason']); ?>">保護</span>
+                                                <?php else: ?>
+                                                    <span class="koto-abm-cell-miss">不足</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        <?php endforeach; ?>
+                                        <td class="col-note">
+                                            <?php if ($has_missing): ?>
+                                                <span class="koto-abm-badge koto-abm-badge-warn">不足 <?php echo intval(count($row['missing_in'])); ?>箇所</span>
+                                            <?php endif; ?>
+                                            <?php if ($row['has_choice_diff']): ?>
+                                                <span class="koto-abm-badge koto-abm-badge-info">選択肢差あり</span>
+                                            <?php endif; ?>
+                                            <?php if ($row['protected']): ?>
+                                                <span class="koto-abm-badge koto-abm-badge-prot">固有保護</span>
+                                                <span class="koto-abm-note-text"><?php echo esc_html($row['protect_reason']); ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!$has_missing && !$row['has_choice_diff'] && !$row['protected']): ?>
+                                                <span class="koto-abm-muted">一致</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="koto-abm-actions">
+                        <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run で差分確認</button>
+                        <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="選択した項目の不足箇所への追加（およびチェック時は選択肢の和集合マージ）をDBとacf-jsonへ即時反映します。よろしいですか？">選択項目を非破壊同期（DB＋acf-json）</button>
+                    </div>
+                </form>
+            </div>
+
+        <?php elseif ($tab === 'preset'): ?>
+            <div class="koto-abm-card koto-abm-preset-card">
+                <div class="koto-abm-preset-head">
+                    <div>
+                        <h2>HP依存攻撃 最小倍率フィールド一括セットアップ</h2>
+                        <p>わざ・すごわざ・コトわざの3箇所（<code>sugo_detail_loop</code>）に <code>waza_value_min</code> / <code>waza_value_last_min</code> を非破壊追加し、既存の <code>waza_value_last</code> の表示条件を <code>hit_count &gt; 1</code> のみに統一します。</p>
+                    </div>
+                    <span class="koto-abm-badge <?php echo $hp_preset_done ? 'koto-abm-badge-ok' : 'koto-abm-badge-warn'; ?>">
+                        <?php echo $hp_preset_done ? '追加済み' : '未適用'; ?>
+                    </span>
                 </div>
-            </form>
-        </div>
+                <form method="post" action="" class="koto-abm-inline-form">
+                    <?php wp_nonce_field('koto_acf_bulk_action', 'koto_acf_bulk_nonce'); ?>
+                    <input type="hidden" name="tab" value="preset">
+                    <input type="hidden" name="family" value="<?php echo esc_attr($family_id); ?>">
+                    <input type="hidden" name="structure" value="<?php echo esc_attr($structure_id); ?>">
+                    <input type="hidden" name="koto_abm_action" value="hp_preset">
+                    <button type="submit" name="exec_mode" value="dry_run" class="button button-secondary">Dry-Run プレビュー</button>
+                    <button type="submit" name="exec_mode" value="apply" class="button button-primary koto-abm-confirm-apply" data-confirm-msg="わざ・すごわざ・コトわざの3箇所にHP依存最小倍率フィールドを適用し、DBとacf-jsonへ即時反映します。バックアップは自動作成されます。よろしいですか？">DB＋acf-json に一括適用</button>
+                </form>
+            </div>
+        <?php endif; ?>
     </div>
     <?php
 }

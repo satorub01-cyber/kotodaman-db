@@ -330,7 +330,7 @@ if (defined('ABSPATH')) {
         }
 
         $key_info = koto_migrate_hp_resolve_acf_keys();
-        $bulk_url = admin_url('edit.php?post_type=character&page=koto-acf-bulk-manager&family=skill&structure=sugo_detail_loop');
+        $bulk_url = admin_url('admin.php?page=koto-acf-bulk-manager&family=skill&structure=sugo_detail_loop&tab=preset');
         $report = null;
 
         if (isset($_POST['koto_migrate_hp_mode']) && check_admin_referer('koto_migrate_hp_attack_action', 'koto_migrate_hp_attack_nonce')) {

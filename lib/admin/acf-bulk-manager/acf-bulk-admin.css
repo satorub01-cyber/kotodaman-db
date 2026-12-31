@@ -1,99 +1,73 @@
 /* コトダマンDB 管理者専用 ACF一括管理ツール */
 
 .koto-abm-wrap {
-    max-width: 1280px;
-    margin: 20px 20px 40px 0;
+    max-width: 1320px;
+    margin: 16px 20px 40px 0;
     color: #333333;
 }
 
+/* コンパクトヘッダー */
 .koto-abm-header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
+    align-items: center;
+    gap: 12px;
     background: #ffffff;
     border: 1px solid #dddddd;
     border-left: 4px solid #135e96;
-    padding: 16px 20px;
-    margin-bottom: 16px;
-}
-
-.koto-abm-header h1 {
-    margin: 0 0 6px;
-    font-size: 20px;
-    color: #135e96;
-    padding: 0;
-}
-
-.koto-abm-lead {
-    margin: 0;
-    color: #555555;
-    font-size: 13px;
-}
-
-.koto-abm-header-note {
-    background: #eef5fb;
-    border: 1px solid #c5dcf0;
-    padding: 8px 12px;
-    font-size: 12px;
-    color: #135e96;
-    white-space: nowrap;
-}
-
-.koto-abm-card {
-    background: #ffffff;
-    border: 1px solid #dddddd;
-    padding: 18px 20px;
-    margin-bottom: 16px;
-}
-
-.koto-abm-card h2 {
-    margin: 0 0 8px;
-    font-size: 16px;
-    color: #333333;
-    border-left: 4px solid #f8b862;
-    padding-left: 10px;
-}
-
-.koto-abm-preset-card {
-    background: #fff9ee;
-    border-color: #ffd88f;
-}
-
-.koto-abm-preset-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
+    padding: 10px 16px;
     margin-bottom: 10px;
 }
 
-.koto-abm-preset-head p {
-    margin: 4px 0 0;
-    color: #555555;
-    font-size: 13px;
+.koto-abm-header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px;
 }
 
-.koto-abm-selector-card {
-    padding: 14px 20px;
+.koto-abm-header h1 {
+    margin: 0;
+    padding: 0;
+    font-size: 18px;
+    color: #135e96;
+    line-height: 1.3;
+}
+
+.koto-abm-header-sub {
+    font-size: 12px;
+    color: #555555;
+}
+
+/* 共通1行コンテキストバー */
+.koto-abm-context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: #f7ede3;
+    border: 1px solid #e0d3c5;
+    padding: 8px 12px;
+    margin-bottom: 12px;
 }
 
 .koto-abm-family-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 6px;
 }
 
 .koto-abm-tab {
     display: inline-block;
-    padding: 8px 16px;
-    border: 1px solid #cccccc;
-    background: #f0f0f0;
+    padding: 6px 12px;
+    border: 1px solid #c9bba9;
+    background: #ffffff;
     color: #333333;
     text-decoration: none;
+    font-size: 12px;
     font-weight: 600;
-    border-radius: 4px;
+    border-radius: 3px;
 }
 
 .koto-abm-tab:hover {
@@ -112,16 +86,235 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
+    font-size: 12px;
 }
 
-.koto-abm-desc {
-    color: #666666;
-    font-size: 12px;
+/* 3タブナビゲーション */
+.koto-abm-main-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 2px solid #135e96;
+    margin-bottom: 14px;
+}
+
+.koto-abm-main-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 16px;
+    background: #f0f0f0;
+    border: 1px solid #cccccc;
+    border-bottom: 0;
+    color: #333333;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 4px 4px 0 0;
+    margin-bottom: -2px;
+}
+
+.koto-abm-main-tab:hover {
+    background: #fff3e0;
+    color: #b45309;
+}
+
+.koto-abm-main-tab.is-active {
+    background: #ffffff;
+    color: #135e96;
+    border-color: #135e96;
+    border-bottom: 2px solid #ffffff;
+}
+
+/* 共通カード */
+.koto-abm-card {
+    background: #ffffff;
+    border: 1px solid #dddddd;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+
+.koto-abm-card h2 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: #333333;
+    border-left: 4px solid #f8b862;
+    padding-left: 10px;
 }
 
 .koto-abm-hint {
     margin: 0 0 12px;
+    color: #555555;
+    font-size: 13px;
+}
+
+/* フィールド編集（ACF標準UI）操作バー */
+.koto-abm-edit-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px;
+}
+
+.koto-abm-edit-controls-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eeeeee;
+}
+
+.koto-abm-base-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.koto-abm-base-picker label {
+    font-weight: 600;
+    color: #135e96;
+}
+
+.koto-abm-note-inline {
+    font-size: 12px;
+    color: #666666;
+}
+
+.koto-abm-top-actions,
+.koto-abm-bottom-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.koto-abm-bottom-actions {
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: #ffffff;
+    border: 1px solid #dddddd;
+}
+
+.koto-abm-target-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.koto-abm-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #444444;
+}
+
+.koto-abm-target-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.koto-abm-target-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: #f9f9f9;
+    border: 1px solid #eeeeee;
+    padding: 6px 12px;
+}
+
+.koto-abm-options-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding-top: 6px;
+    border-top: 1px solid #eeeeee;
+}
+
+.koto-abm-checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.koto-abm-opt-danger {
+    color: #8e1c1c;
+    font-weight: 600;
+}
+
+/* ACF標準フィールドリスト調整 */
+.koto-abm-acf-box {
+    margin-bottom: 0;
+}
+
+.koto-abm-acf-box .postbox-header {
+    padding: 8px 14px;
+    border-bottom: 1px solid #dddddd;
+    background: #fafafa;
+}
+
+.koto-abm-acf-box .postbox-header .hndle {
+    font-size: 13px;
+    margin: 0;
+    cursor: default;
+}
+
+.koto-abm-acf-box .inside {
+    margin: 0;
+    padding: 0;
+}
+
+.koto-abm-acf-box .row-options .move-field {
+    display: none;
+}
+
+.koto-abm-wrap:not(.is-allow-delete) .koto-abm-acf-box .acf-field-object[data-koto-existing="1"] > .handle .row-options .delete-field {
+    display: none;
+}
+
+.koto-abm-acf-box .acf-field-object[data-koto-protected="1"] > .handle .row-options .delete-field {
+    display: none;
+}
+
+.koto-abm-acf-box .acf-field-object[data-koto-protected="1"] > .handle {
+    background: #f8f8f8;
+}
+
+.koto-abm-inline-prot {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #444444;
+    background: #ececec;
+    border: 1px solid #cccccc;
+    border-radius: 3px;
+    vertical-align: middle;
+}
+
+/* プリセットカード */
+.koto-abm-preset-card {
+    background: #fff9ee;
+    border-color: #ffd88f;
+}
+
+.koto-abm-preset-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.koto-abm-preset-head p {
+    margin: 4px 0 0;
     color: #555555;
     font-size: 13px;
 }
@@ -133,12 +326,13 @@
     align-items: center;
 }
 
+/* 結果パネル */
 .koto-abm-result {
     background: #ffffff;
     border: 1px solid #dddddd;
     border-left: 4px solid #2271b1;
-    padding: 14px 18px;
-    margin-bottom: 16px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
 }
 
 .koto-abm-result-dry {
@@ -157,31 +351,29 @@
 }
 
 .koto-abm-result h3 {
-    margin: 0 0 8px;
+    margin: 0 0 6px;
     font-size: 14px;
 }
 
 .koto-abm-result-meta {
-    margin: 6px 0;
+    margin: 4px 0;
     font-size: 12px;
     color: #444444;
 }
 
 .koto-abm-log-list {
     margin: 6px 0 0;
-    padding-left: 18px;
-    max-height: 240px;
+    padding: 8px 10px 8px 24px;
+    max-height: 260px;
     overflow-y: auto;
     font-size: 12px;
     background: #ffffff;
     border: 1px solid #eeeeee;
-    padding-top: 8px;
-    padding-bottom: 8px;
 }
 
 .koto-abm-alert {
     padding: 8px 12px;
-    margin: 8px 0;
+    margin: 6px 0;
     font-size: 12px;
     border: 1px solid #dddddd;
 }
@@ -203,9 +395,10 @@
     color: #8e1c1c;
 }
 
+/* バッジ */
 .koto-abm-badge {
     display: inline-block;
-    padding: 2px 8px;
+    padding: 2px 7px;
     font-size: 11px;
     font-weight: 600;
     border-radius: 3px;
@@ -237,6 +430,7 @@
     color: #444444;
 }
 
+/* 同期マトリクステーブル */
 .koto-abm-table-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -326,128 +520,16 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-    margin-top: 14px;
+    margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid #eeeeee;
 }
 
-.koto-abm-form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.koto-abm-grid-2 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 20px;
-}
-
-.koto-abm-field-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.koto-abm-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: #444444;
-}
-
-.koto-abm-target-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-
-.koto-abm-target-checks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    background: #f9f9f9;
-    border: 1px solid #eeeeee;
-    padding: 8px 12px;
-}
-
-.koto-abm-checkbox-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-}
-
-.koto-abm-radio-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin: 6px 0;
-    font-size: 12px;
-}
-
-.koto-abm-update-block {
-    background: #f9f9f9;
-    border: 1px solid #eeeeee;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.koto-abm-update-toggle {
-    font-weight: 600;
-    font-size: 13px;
-    color: #135e96;
-}
-
-.koto-abm-cond-builder {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.koto-abm-cond-group {
-    background: #ffffff;
-    border: 1px solid #cccccc;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.koto-abm-cond-group-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    color: #666666;
-}
-
-.koto-abm-cond-rule {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-}
-
-.koto-abm-cond-rule select,
-.koto-abm-cond-rule input[type="text"] {
-    font-size: 12px;
-}
-
-.is-hidden {
-    display: none;
-}
-
 @media (max-width: 900px) {
     .koto-abm-header,
-    .koto-abm-preset-head {
+    .koto-abm-preset-head,
+    .koto-abm-edit-controls-top {
         flex-direction: column;
-    }
-
-    .koto-abm-grid-2 {
-        grid-template-columns: 1fr;
+        align-items: flex-start;
     }
 }
