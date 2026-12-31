@@ -150,6 +150,8 @@ $tests = [
         'ウォールブロックへのダメージをUPし、コピーマスの効果を受けない',
         // 14. 援護（assistance：1ターンにつき1回まで発動する）
         '「援護(重なる彩り)」を所持しているコトダマンが、ドロー候補または準備状態にあり、実体化した「彩々のひと」のコトダマンがすごわざを発動させたとき、ドロー候補または準備状態の「援護(重なる彩り)」を所持しているコトダマンのわざが1ターンにつき1回まで発動する',
+        // 15. デッキ内グループ条件＋すごわざ発動条件追加（sugowaza_condition / trait1）
+        'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する',
     ],
     'リーダーとくせい' => [
         // 1. 編成条件＋コンボ条件＋固定倍率（パターンB）
@@ -1585,6 +1587,168 @@ if (function_exists('koto_mcp_detect_auto_input_warnings')) {
 
 if (!$test_mode && $sugo_or_passed === $sugo_or_total) {
     echo sprintf("[PASS] %-18s : %d / %d passed\n", 'すごわざOR区切り', $sugo_or_passed, $sugo_or_total);
+}
+
+// =========================================================
+// とくせい由来のすごわざ発動条件追加 構造検証
+// =========================================================
+$trait_sugo_total = 0;
+$trait_sugo_passed = 0;
+
+$trait_sugo_expected_2m9c = [
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 2],
+            ['sugo_cond_type' => 'combo', 'sugo_cond_val' => 9],
+        ],
+        'get_palce' => 'trait1',
+        '_target_repeater' => 'sugowaza_condition',
+    ],
+];
+$trait_sugo_variants = [
+    'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する',
+    'デッキ内に自身以外の「チェンソーマン」がいるとき、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する',
+    'デッキ内に自身以外の「チェンソーマン」がいる時、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加',
+    'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する。',
+];
+foreach ($trait_sugo_variants as $ts_case) {
+    $total_count++;
+    $trait_sugo_total++;
+    $res = koto_parse_text_by_type($ts_case, 'とくせい', $grouped_csv, 'auto_input_trait1');
+    if ($res === $trait_sugo_expected_2m9c) {
+        $passed_count++;
+        $trait_sugo_passed++;
+    } else {
+        $failed_cases[] = sprintf('[とくせいすごわざ条件] 構造不一致 (%s): %s', $ts_case, json_encode($res, JSON_UNESCAPED_UNICODE));
+    }
+}
+
+// 複数文字「い、う」を含む4文字以上
+$total_count++;
+$trait_sugo_total++;
+$ts_multi_char_case = 'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「「い、う」を含む4文字以上」を追加する';
+$ts_multi_char_res = koto_parse_text_by_type($ts_multi_char_case, 'とくせい', $grouped_csv, 'auto_input_trait1');
+$ts_multi_char_expected = [
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_contain', 'sugo_cond_val' => 'い,う'],
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 4],
+        ],
+        'get_palce' => 'trait1',
+        '_target_repeater' => 'sugowaza_condition',
+    ],
+];
+if ($ts_multi_char_res === $ts_multi_char_expected) {
+    $passed_count++;
+    $trait_sugo_passed++;
+} else {
+    $failed_cases[] = sprintf('[とくせいすごわざ条件] 複数文字構造不一致: %s', json_encode($ts_multi_char_res, JSON_UNESCAPED_UNICODE));
+}
+
+// OR条件（4文字以上、または2文字以上10コンボ以上）
+$total_count++;
+$trait_sugo_total++;
+$ts_or_case = 'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「4文字以上、または2文字以上10コンボ以上」を追加する';
+$ts_or_res = koto_parse_text_by_type($ts_or_case, 'とくせい', $grouped_csv, 'auto_input_trait1');
+$ts_or_expected = [
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 4],
+        ],
+        'get_palce' => 'trait1',
+        '_target_repeater' => 'sugowaza_condition',
+    ],
+    [
+        'sugo_cond_loop' => [
+            ['sugo_cond_type' => 'char_count', 'sugo_cond_val' => 2],
+            ['sugo_cond_type' => 'combo', 'sugo_cond_val' => 10],
+        ],
+        'get_palce' => 'trait1',
+        '_target_repeater' => 'sugowaza_condition',
+    ],
+];
+if ($ts_or_res === $ts_or_expected) {
+    $passed_count++;
+    $trait_sugo_passed++;
+} else {
+    $failed_cases[] = sprintf('[とくせいすごわざ条件] OR条件構造不一致: %s', json_encode($ts_or_res, JSON_UNESCAPED_UNICODE));
+}
+
+// auto_input_trait2 -> get_palce = 'trait2'
+$total_count++;
+$trait_sugo_total++;
+$ts_t2_res = koto_parse_text_by_type($trait_sugo_variants[0], 'とくせい', $grouped_csv, 'auto_input_trait2');
+if (
+    is_array($ts_t2_res)
+    && count($ts_t2_res) === 1
+    && ($ts_t2_res[0]['get_palce'] ?? '') === 'trait2'
+    && ($ts_t2_res[0]['_target_repeater'] ?? '') === 'sugowaza_condition'
+) {
+    $passed_count++;
+    $trait_sugo_passed++;
+} else {
+    $failed_cases[] = sprintf('[とくせいすごわざ条件] trait2振り分け不一致: %s', json_encode($ts_t2_res, JSON_UNESCAPED_UNICODE));
+}
+
+// 複合丸数字（通常とくせい＋すごわざ条件追加）
+$total_count++;
+$trait_sugo_total++;
+$ts_compound_case = '①5文字以上の言葉を作成した時、自身の威力が50%UP②デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する';
+$ts_compound_res = koto_parse_text_by_type($ts_compound_case, 'とくせい', $grouped_csv, 'auto_input_trait1');
+if (
+    is_array($ts_compound_res)
+    && count($ts_compound_res) === 2
+    && ($ts_compound_res[0]['trait_type'] ?? '') === 'damage_correction'
+    && !isset($ts_compound_res[0]['_target_repeater'])
+    && ($ts_compound_res[1]['_target_repeater'] ?? '') === 'sugowaza_condition'
+    && ($ts_compound_res[1]['get_palce'] ?? '') === 'trait1'
+) {
+    $passed_count++;
+    $trait_sugo_passed++;
+} else {
+    $failed_cases[] = sprintf('[とくせいすごわざ条件] 複合丸数字構造不一致: %s', json_encode($ts_compound_res, JSON_UNESCAPED_UNICODE));
+}
+
+// 祝福のすごわざ条件追加の回帰確認
+$total_count++;
+$trait_sugo_total++;
+$ts_blessing_res = koto_parse_text_by_type(
+    '{"template":"","attrs":[],"species":[],"rows":[{"point":"50","text":"自身のすごわざ発動条件に「いきもののことば」を追加する"}]}',
+    '祝福',
+    $grouped_csv,
+    'auto_input_blessing'
+);
+if (
+    is_array($ts_blessing_res)
+    && count($ts_blessing_res) === 1
+    && ($ts_blessing_res[0]['get_palce'] ?? '') === 'blessing'
+    && (string) ($ts_blessing_res[0]['need_blessing_point'] ?? '') === '50'
+    && ($ts_blessing_res[0]['_target_repeater'] ?? '') === 'sugowaza_condition'
+) {
+    $passed_count++;
+    $trait_sugo_passed++;
+} else {
+    $failed_cases[] = sprintf('[とくせいすごわざ条件] 祝福回帰不一致: %s', json_encode($ts_blessing_res, JSON_UNESCAPED_UNICODE));
+}
+
+// MCP未解析警告ゼロチェック（複合丸数字）
+if (function_exists('koto_mcp_detect_auto_input_warnings')) {
+    $total_count++;
+    $trait_sugo_total++;
+    $GLOBALS['koto_last_auto_input_warnings'] = [];
+    $ts_warn_input = ['auto_input_trait1' => $ts_compound_case];
+    $ts_warn_parsed = ['auto_input_trait1' => $ts_compound_res];
+    $ts_detected_warnings = koto_mcp_detect_auto_input_warnings($ts_warn_input, $ts_warn_parsed, $grouped_csv);
+    if (empty($ts_detected_warnings)) {
+        $passed_count++;
+        $trait_sugo_passed++;
+    } else {
+        $failed_cases[] = '[とくせいすごわざ条件] MCP未解析警告が発生しました: ' . implode(' / ', $ts_detected_warnings);
+    }
+}
+
+if (!$test_mode && $trait_sugo_passed === $trait_sugo_total) {
+    echo sprintf("[PASS] %-18s : %d / %d passed\n", 'とくせいすごわざ条件', $trait_sugo_passed, $trait_sugo_total);
 }
 
 if (!$test_mode) {

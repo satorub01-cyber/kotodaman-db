@@ -463,13 +463,18 @@ ACF フィールド定義の歴史的経緯により、以下のキー名タイ�
 | **解放場所** | **`get_palce`**（place のタイポ） | `$place = $row['get_palce'] ?? ($row['get_place'] ?? 'default');` |
 | **とくせいターン数** | **`draw_triat_turn`**（trait のタイポ） | `$turn = $row['draw_triat_turn'] ?? ($row['draw_trait_turn'] ?? ($row['turn_count'] ?? ''));` |
 
-## 祝福・EX祝福のキー名規則と表示・検索仕様
-| 区分 | 解放場所キー名 (`get_place`) | とくせいリピーター名 | 必要ポイントフィールド名 |
+## 祝福・EX祝福・とくせいのすごわざ条件解放キー名規則と表示・検索仕様
+| 区分 | 解放場所キー名 (`get_place` / ACF: `get_palce`) | とくせいリピーター名 | 必要ポイントフィールド名 |
 | :--- | :--- | :--- | :--- |
 | **通常祝福** | `blessing` | `blessing_trait_loop` | `need_blessing_point` |
 | **EX祝福** | `ex_blessing`（※ハイフン `ex-blessing` も許容） | `blessing_ex_trait_loop` | `need_blessing_point`（**共通**） |
+| **とくせい1（グループ条件）** | `trait1` | `first_trait_loop`（※`_spec_json` の `trait1.contents` には含めない） | なし（`_spec_json` の `need_point` は `0`） |
+| **とくせい2（グループ条件）** | `trait2` | `second_trait_loop`（※`_spec_json` の `trait2.contents` には含めない） | なし（`_spec_json` の `need_point` は `0`） |
 
-* **詳細画面表示**: `get_koto_blessing_card_html()`（`lib/koto-display.php`）で通常祝福・EX祝福を共通描画します。
+* **詳細画面表示**:
+  * 祝福・EX祝福カードは `get_koto_blessing_card_html()`（`lib/koto-display.php`）で共通描画します。
+  * とくせい1・2由来のすごわざ条件追加は常にグループ条件付きとして扱い、すごわざカード側（`get_koto_sugowaza_html()`）では `※「{代表グループ名}」編成時(とくせい1|とくせい2)` 注記（未設定時 `※グループ条件(とくせい1|とくせい2)`）、とくせい1・2カード側（`get_koto_trait_sugo_list()`）では追加文字直後・通常とくせい行の前に `デッキ内に「{代表グループ名}」の味方がいるとき、すごわざ条件追加：{条件}` 形式で描画します。代表グループ名は `koto_get_primary_affiliation_name()`（内部で `get_primary_affiliation_obj()`）で取得します。
+  * 祝福・EX祝福・とくせい1・2の条件文言整形は共通ヘルパー `koto_format_sugo_cond_items()`（`lib/koto-display.php`）で行い、カンマ区切り複数文字（例: `あ,い`）も `「あ」「い」` 形式へ統一します。
 * **検索用 JSON**: `koto-json-reformer.php` では親カテゴリのタグは持たせず子タグのみ保持し、祝福タグ（`blessing_en` / `blessing_jp`）は通常祝福と EX 祝福をマージして収集します（祝福トークン詳細は [blessing-token-guide.md](blessing-token-guide.md) 参照）。
 
 ## 概要

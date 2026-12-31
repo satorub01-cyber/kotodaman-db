@@ -362,21 +362,42 @@ function koto_update_character_post_with_acf($post_id, $acf_data, $replace_exist
     };
     $resolve_self_placeholders($fields_to_update);
 
-    // $replace_existing 時、とくせい・祝福の更新によって文字変換行が無くなった場合も古い追加文字を置換できるよう対象に含める
+    // $replace_existing 時、とくせい・祝福の更新によって文字変換行やすごわざ条件行が無くなった場合も古い行を置換できるよう対象に含める
     $replaced_moji_unlock_places = [];
+    $replaced_sugo_places = [];
     if ($replace_existing) {
         if (array_key_exists('auto_input_trait1', $acf_data)) {
             $replaced_moji_unlock_places = array_merge($replaced_moji_unlock_places, ['first_trait', 'super_change', 'super_copy', 'super_both']);
+            $replaced_sugo_places[] = 'trait1';
+            if (!isset($fields_to_update['first_trait_loop'])) {
+                $fields_to_update['first_trait_loop'] = [];
+            }
         }
         if (array_key_exists('auto_input_trait2', $acf_data)) {
             $replaced_moji_unlock_places = array_merge($replaced_moji_unlock_places, ['second_trait', 'super_change', 'super_copy', 'super_both']);
+            $replaced_sugo_places[] = 'trait2';
+            if (!isset($fields_to_update['second_trait_loop'])) {
+                $fields_to_update['second_trait_loop'] = [];
+            }
         }
-        if (array_key_exists('auto_input_blessing', $acf_data) || array_key_exists('auto_input_ex_blessing', $acf_data)) {
+        if (array_key_exists('auto_input_blessing', $acf_data)) {
             $replaced_moji_unlock_places[] = 'blessing';
+            $replaced_sugo_places[] = 'blessing';
+        }
+        if (array_key_exists('auto_input_ex_blessing', $acf_data)) {
+            $replaced_moji_unlock_places[] = 'blessing';
+            $replaced_sugo_places[] = 'ex_blessing';
+        }
+        if (array_key_exists('auto_input_sugowaza_condition', $acf_data)) {
+            $replaced_sugo_places[] = 'default';
         }
         $replaced_moji_unlock_places = array_values(array_unique($replaced_moji_unlock_places));
+        $replaced_sugo_places = array_values(array_unique($replaced_sugo_places));
         if (!empty($replaced_moji_unlock_places) && !isset($fields_to_update['available_moji_loop'])) {
             $fields_to_update['available_moji_loop'] = [];
+        }
+        if (!empty($replaced_sugo_places) && !isset($fields_to_update['sugowaza_condition'])) {
+            $fields_to_update['sugowaza_condition'] = [];
         }
         if (array_key_exists('auto_input_leader', $acf_data)) {
             if (!isset($fields_to_update['ls_loop'])) {
@@ -412,30 +433,28 @@ function koto_update_character_post_with_acf($post_id, $acf_data, $replace_exist
                     }
                 }
             } elseif ($acf_field_name === 'sugowaza_condition') {
-                // 更新対象スコープ（default / blessing / ex_blessing）以外の既存すごわざ条件は保持する
-                $replaced_sugo_places = [];
-                if (array_key_exists('auto_input_sugowaza_condition', $acf_data)) {
-                    $replaced_sugo_places[] = 'default';
-                }
-                if (array_key_exists('auto_input_blessing', $acf_data)) {
-                    $replaced_sugo_places[] = 'blessing';
-                }
-                if (array_key_exists('auto_input_ex_blessing', $acf_data)) {
-                    $replaced_sugo_places[] = 'ex_blessing';
-                }
+                // 更新対象スコープ（default / blessing / ex_blessing / trait1 / trait2）以外の既存すごわざ条件は保持する
                 $raw_existing = get_field($target_selector, $post_id, false) ?: [];
                 $existing_data = [];
+                $removed_any = false;
                 if (is_array($raw_existing)) {
                     foreach ($raw_existing as $existing_row) {
                         if (!is_array($existing_row)) continue;
-                        $place = $existing_row['field_695e77f85bf44'] ?? ($existing_row['get_palce'] ?? 'default');
+                        $place = $existing_row['field_695e77f85bf44'] ?? ($existing_row['get_palce'] ?? ($existing_row['get_place'] ?? 'default'));
                         if ($place === '' || $place === null) {
                             $place = 'default';
+                        } elseif ($place === 'ex-blessing') {
+                            $place = 'ex_blessing';
                         }
                         if (!in_array($place, $replaced_sugo_places, true)) {
                             $existing_data[] = $existing_row;
+                        } else {
+                            $removed_any = true;
                         }
                     }
+                }
+                if (empty($new_rows) && !$removed_any) {
+                    continue;
                 }
             } else {
                 $existing_data = [];
@@ -443,6 +462,45 @@ function koto_update_character_post_with_acf($post_id, $acf_data, $replace_exist
         } else {
             $existing_data = get_field($target_selector, $post_id, false) ?: [];
             if (!is_array($existing_data)) $existing_data = [];
+        }
+
+        // sugowaza_condition は行削除・並べ替え時の ACF 幽霊 postmeta 引き継ぎを防ぐため、未設定サブフィールドを明示補完する
+        if ($acf_field_name === 'sugowaza_condition') {
+            foreach ($existing_data as &$ex_row) {
+                if (!is_array($ex_row)) {
+                    continue;
+                }
+                if (!array_key_exists('field_695e77f85bf44', $ex_row)) {
+                    $ex_place = !empty($ex_row['get_palce']) ? $ex_row['get_palce'] : (!empty($ex_row['get_place']) ? $ex_row['get_place'] : 'default');
+                    if ($ex_place === 'ex-blessing') {
+                        $ex_place = 'ex_blessing';
+                    }
+                    $ex_row['field_695e77f85bf44'] = $ex_place;
+                    unset($ex_row['get_palce'], $ex_row['get_place']);
+                }
+                if (!array_key_exists('field_695e783d5bf45', $ex_row)) {
+                    $ex_row['field_695e783d5bf45'] = '';
+                }
+            }
+            unset($ex_row);
+
+            foreach ($new_rows as &$n_row) {
+                if (!is_array($n_row)) {
+                    continue;
+                }
+                $n_place = !empty($n_row['get_palce']) ? $n_row['get_palce'] : (!empty($n_row['get_place']) ? $n_row['get_place'] : 'default');
+                if ($n_place === 'ex-blessing') {
+                    $n_place = 'ex_blessing';
+                }
+                $n_row['get_palce'] = $n_place;
+                unset($n_row['get_place']);
+
+                $is_blessing_place = ($n_place === 'blessing' || $n_place === 'ex_blessing');
+                if (!$is_blessing_place || !array_key_exists('need_blessing_point', $n_row)) {
+                    $n_row['need_blessing_point'] = '';
+                }
+            }
+            unset($n_row);
         }
 
         // 新規行のサブフィールド名を再帰的に field_xxxxxx キーへ正規化

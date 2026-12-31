@@ -185,7 +185,20 @@ status: stable
       "sugowaza_name": "すごわざ名",
       "first_trait_name": null,
       "second_trait_name": null,
-      "release_date": "2026-11-08"
+      "release_date": "2026-11-08",
+      "sugowaza_tokens": [],
+      "trait_mode_shifts": [],
+      "trait_sugo_conditions": [
+        {
+          "slot": "trait1",
+          "row_index": 1,
+          "conditions": [
+            { "sugo_cond_type": "char_count", "sugo_cond_val": "2" },
+            { "sugo_cond_type": "combo", "sugo_cond_val": "9" }
+          ],
+          "text": "デッキ内に「チェンソーマン」の味方がいるとき、すごわざ条件追加：2文字以上、9コンボ以上"
+        }
+      ]
     },
     "blessing": [
       { "type": "token", "token": "hp_up", "point": 20, "label": "HPアップ", "text": "自身のHP200!UP" },

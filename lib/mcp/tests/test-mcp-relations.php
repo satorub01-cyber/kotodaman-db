@@ -1114,6 +1114,108 @@ koto_rel_assert(
     'バリア貫通: get_draft.blessing を replace_existing=true で再投入しても警告ゼロ・件数欠落なしで往復保存できる'
 );
 
+// とくせい1由来のすごわざ発動条件追加: 作成・読み戻し・replace_existingスコープ分離
+$prev_tsugo = koto_mcp_call_tool('preview_draft', [
+    'character_name' => 'テストとくせいすごわざ条件_' . $suffix,
+    'basic_fields'   => $base_fields,
+    'auto_input'     => [
+        'auto_input_sugowaza_condition' => '4文字以上',
+        'auto_input_trait1'             => 'デッキ内に自身以外の「チェンソーマン」がいる場合、自身のすごわざ発動条件に「2文字以上9コンボ以上」を追加する',
+        'auto_input_blessing'           => [
+            'items' => [['type' => 'free', 'point' => 20, 'text' => '自身のすごわざ発動条件に「いきもののことば」を追加する']],
+        ],
+        'auto_input_ex_blessing'        => [
+            'items' => [['type' => 'free', 'point' => 1, 'text' => '自身のすごわざ発動条件に「3文字以上」を追加する']],
+        ],
+    ],
+], $mk_req());
+$crt_tsugo = koto_mcp_call_tool('create_draft', [
+    'preview_hash'    => $prev_tsugo['preview_hash'] ?? '',
+    'idempotency_key' => 'koto_rel_tsugo_' . $suffix,
+], $mk_req());
+$id_tsugo = is_array($crt_tsugo) ? (int) ($crt_tsugo['post_id'] ?? 0) : 0;
+if ($id_tsugo > 0) {
+    $cleanup_posts[] = $id_tsugo;
+}
+$draft_tsugo = $id_tsugo > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_tsugo], $mk_req()) : null;
+$tsugo_items = $draft_tsugo['computed']['trait_sugo_conditions'] ?? [];
+koto_rel_assert(
+    is_array($tsugo_items)
+    && count($tsugo_items) === 1
+    && ($tsugo_items[0]['slot'] ?? '') === 'trait1'
+    && ($tsugo_items[0]['conditions'][0]['sugo_cond_type'] ?? '') === 'char_count'
+    && ($tsugo_items[0]['conditions'][0]['sugo_cond_val'] ?? '') === '2'
+    && ($tsugo_items[0]['conditions'][1]['sugo_cond_type'] ?? '') === 'combo'
+    && ($tsugo_items[0]['conditions'][1]['sugo_cond_val'] ?? '') === '9'
+    && strpos((string) ($tsugo_items[0]['text'] ?? ''), 'すごわざ条件追加：2文字以上、9コンボ以上') !== false,
+    'とくせいすごわざ条件: get_draft.computed.trait_sugo_conditions に trait1 の conditions/text が読み戻せる'
+);
+
+// default の replace_existing=true 更新で trait1 行が消えないことを確認
+$prev_tsugo_def = koto_mcp_call_tool('preview_draft', [
+    'post_id'          => $id_tsugo,
+    'replace_existing' => true,
+    'auto_input'       => [
+        'auto_input_sugowaza_condition' => '5文字以上',
+    ],
+], $mk_req());
+$upd_tsugo_def = koto_mcp_call_tool('update_draft', [
+    'post_id'          => $id_tsugo,
+    'replace_existing' => true,
+    'preview_hash'     => $prev_tsugo_def['preview_hash'] ?? '',
+    'idempotency_key'  => 'koto_rel_tsugo_def_' . $suffix,
+], $mk_req());
+$draft_tsugo_def = $id_tsugo > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_tsugo], $mk_req()) : null;
+koto_rel_assert(
+    !is_wp_error($upd_tsugo_def)
+    && count($draft_tsugo_def['computed']['trait_sugo_conditions'] ?? []) === 1
+    && ($draft_tsugo_def['computed']['trait_sugo_conditions'][0]['slot'] ?? '') === 'trait1',
+    'とくせいすごわざ条件: auto_input_sugowaza_condition の replace_existing=true 更新でも trait1 行が保持される'
+);
+
+// trait1 の replace_existing=true 更新で trait1 のみ置換され default / blessing / ex_blessing が保持されることを確認
+$prev_tsugo_t1 = koto_mcp_call_tool('preview_draft', [
+    'post_id'          => $id_tsugo,
+    'replace_existing' => true,
+    'auto_input'       => [
+        'auto_input_trait1' => 'デッキ内に自身以外の「チェンソーマン」がいるとき、自身のすごわざ発動条件に「10コンボ以上」を追加',
+    ],
+], $mk_req());
+$upd_tsugo_t1 = koto_mcp_call_tool('update_draft', [
+    'post_id'          => $id_tsugo,
+    'replace_existing' => true,
+    'preview_hash'     => $prev_tsugo_t1['preview_hash'] ?? '',
+    'idempotency_key'  => 'koto_rel_tsugo_t1_' . $suffix,
+], $mk_req());
+$draft_tsugo_t1 = $id_tsugo > 0 ? koto_mcp_call_tool('get_draft', ['post_id' => $id_tsugo], $mk_req()) : null;
+$raw_sugo_after_t1 = $id_tsugo > 0 ? get_field('field_6921a084af93c', $id_tsugo, false) : [];
+$places_after_t1 = [];
+$place_counts_after_t1 = [];
+$pts_empty_for_non_blessing = true;
+foreach ((array) $raw_sugo_after_t1 as $sr) {
+    $sr_place = $sr['field_695e77f85bf44'] ?? ($sr['get_palce'] ?? ($sr['get_place'] ?? 'default'));
+    $places_after_t1[] = $sr_place;
+    $place_counts_after_t1[$sr_place] = ($place_counts_after_t1[$sr_place] ?? 0) + 1;
+    if ($sr_place === 'default' || $sr_place === 'trait1') {
+        $sr_pt = (string) ($sr['field_695e783d5bf45'] ?? ($sr['need_blessing_point'] ?? ''));
+        if ($sr_pt !== '') {
+            $pts_empty_for_non_blessing = false;
+        }
+    }
+}
+koto_rel_assert(
+    !is_wp_error($upd_tsugo_t1)
+    && count($draft_tsugo_t1['computed']['trait_sugo_conditions'] ?? []) === 1
+    && ($draft_tsugo_t1['computed']['trait_sugo_conditions'][0]['conditions'][0]['sugo_cond_type'] ?? '') === 'combo'
+    && ($draft_tsugo_t1['computed']['trait_sugo_conditions'][0]['conditions'][0]['sugo_cond_val'] ?? '') === '10'
+    && ($place_counts_after_t1['default'] ?? 0) === 1
+    && ($place_counts_after_t1['blessing'] ?? 0) === 1
+    && ($place_counts_after_t1['ex_blessing'] ?? 0) === 1
+    && ($place_counts_after_t1['trait1'] ?? 0) === 1
+    && $pts_empty_for_non_blessing,
+    'とくせいすごわざ条件: auto_input_trait1 の replace_existing=true 更新で trait1 のみ置換され default/blessing/ex_blessing が各1件保持され非祝福行のptが空になる'
+);
+
 echo "\n========================================================\n";
 echo sprintf("結果: %d passed / %d failed\n", $pass_count, $fail_count);
 echo "========================================================\n";

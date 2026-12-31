@@ -392,21 +392,97 @@ function koto_mcp_extract_existing_draft_data($post_id)
         }
     }
 
+    $trait_sugo_conditions = [];
+    $sugo_cond_fdef = function_exists('koto_get_top_level_character_acf_field') ? koto_get_top_level_character_acf_field('sugowaza_condition') : null;
+    $raw_sugo_cond_rows = ($sugo_cond_fdef && !empty($sugo_cond_fdef['key'])) ? get_field($sugo_cond_fdef['key'], $post->ID) : (function_exists('get_field') ? get_field('sugowaza_condition', $post->ID) : []);
+    if (is_array($raw_sugo_cond_rows) && !empty($raw_sugo_cond_rows)) {
+        $aff_name_for_sugo = function_exists('koto_get_primary_affiliation_name')
+            ? koto_get_primary_affiliation_name($post->ID, 'グループ条件')
+            : 'グループ条件';
+        foreach (array_values($raw_sugo_cond_rows) as $c_idx => $c_row) {
+            if (!is_array($c_row)) {
+                continue;
+            }
+            $place = !empty($c_row['get_palce']) ? (string) $c_row['get_palce'] : (!empty($c_row['get_place']) ? (string) $c_row['get_place'] : 'default');
+            if ($place !== 'trait1' && $place !== 'trait2') {
+                continue;
+            }
+            $cond_loop = is_array($c_row['sugo_cond_loop'] ?? null) ? $c_row['sugo_cond_loop'] : [];
+            $cond_items = [];
+            foreach ($cond_loop as $c_item) {
+                if (!is_array($c_item)) {
+                    continue;
+                }
+                $ctype = (string) ($c_item['sugo_cond_type'] ?? '');
+                $cval  = (string) ($c_item['sugo_cond_val'] ?? '');
+                if ($ctype === '' && $cval === '') {
+                    continue;
+                }
+                $cond_items[] = [
+                    'sugo_cond_type' => $ctype,
+                    'sugo_cond_val'  => $cval,
+                ];
+            }
+            if (function_exists('koto_format_sugo_cond_items')) {
+                $cond_label = koto_format_sugo_cond_items($cond_loop, 'list');
+            } else {
+                $cond_parts = [];
+                foreach ($cond_items as $ci) {
+                    $ctype = $ci['sugo_cond_type'];
+                    $cval  = $ci['sugo_cond_val'];
+                    switch ($ctype) {
+                        case 'char_count':
+                            $cond_parts[] = "{$cval}文字以上";
+                            break;
+                        case 'combo':
+                            $cond_parts[] = "{$cval}コンボ以上";
+                            break;
+                        case 'theme':
+                            $cond_parts[] = "テーマ「{$cval}」";
+                            break;
+                        case 'start_char':
+                        case 'end_char':
+                        case 'char_contain':
+                            $fvals = array_values(array_filter(array_map('trim', explode(',', $cval)), static function ($v) {
+                                return $v !== '';
+                            }));
+                            $quoted = empty($fvals)
+                                ? "「{$cval}」"
+                                : implode('', array_map(static function ($v) {
+                                    return "「{$v}」";
+                                }, $fvals));
+                            $suffix = ($ctype === 'start_char') ? 'から始まる' : (($ctype === 'end_char') ? 'で終わる' : 'を含む');
+                            $cond_parts[] = $quoted . $suffix;
+                            break;
+                    }
+                }
+                $cond_label = !empty($cond_parts) ? implode('、', $cond_parts) : '条件';
+            }
+            $trait_sugo_conditions[] = [
+                'slot'       => $place,
+                'row_index'  => (int) $c_idx,
+                'conditions' => $cond_items,
+                'text'       => "デッキ内に「{$aff_name_for_sugo}」の味方がいるとき、すごわざ条件追加：{$cond_label}",
+            ];
+        }
+    }
+
     $audit = get_post_meta($post->ID, '_koto_mcp_audit', true);
     $screenshots = get_post_meta($post->ID, '_koto_mcp_screenshot_urls', true);
 
     $computed = [
-        'lv_120_hp'         => $basic_fields['lv_120_hp'],
-        'lv_120_atk'        => $basic_fields['lv_120_atk'],
-        'talent_hp'         => $basic_fields['talent_hp'],
-        'talent_atk'        => $basic_fields['talent_atk'],
-        'waza_name'         => $basic_fields['waza_name'],
-        'sugowaza_name'     => $basic_fields['sugowaza_name'],
-        'first_trait_name'  => $basic_fields['first_trait_name'],
-        'second_trait_name' => $basic_fields['second_trait_name'],
-        'release_date'      => $date_val,
-        'sugowaza_tokens'   => $sugowaza_tokens,
-        'trait_mode_shifts' => $trait_mode_shifts,
+        'lv_120_hp'             => $basic_fields['lv_120_hp'],
+        'lv_120_atk'            => $basic_fields['lv_120_atk'],
+        'talent_hp'             => $basic_fields['talent_hp'],
+        'talent_atk'            => $basic_fields['talent_atk'],
+        'waza_name'             => $basic_fields['waza_name'],
+        'sugowaza_name'         => $basic_fields['sugowaza_name'],
+        'first_trait_name'      => $basic_fields['first_trait_name'],
+        'second_trait_name'     => $basic_fields['second_trait_name'],
+        'release_date'          => $date_val,
+        'sugowaza_tokens'       => $sugowaza_tokens,
+        'trait_mode_shifts'     => $trait_mode_shifts,
+        'trait_sugo_conditions' => $trait_sugo_conditions,
     ];
 
     return [
