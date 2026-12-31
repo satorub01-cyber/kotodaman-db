@@ -2009,7 +2009,9 @@ function _parse_skill_groups_to_data($groups, $shift_type = 'none')
         ],
         'color_order' => [],
         'value' => (float)0,
+        'value_min' => (float)0,
         'value_last' => (float)0,
+        'value_last_min' => (float)0,
         'hit_count' => (int)1,
         'is_moji_healing' => false,
         'resist_status' => '',
@@ -2174,7 +2176,34 @@ function _parse_skill_groups_to_data($groups, $shift_type = 'none')
                 if (empty($parsed_bt_field_eff)) {
                     $parsed_bt_field_eff = $bt_field_eff; // デフォルト構造を維持
                 }
-                if ($d['hit_count'] < 1) $d['hit_count'] = 1; // ヒット数が0以下の場合は1に補正
+                $hits = (int)($d['hit_count'] ?? 1);
+                if ($hits < 1) $hits = 1; // ヒット数が0以下の場合は1に補正
+                $raw_val = (float)($d['waza_value'] ?? 0);
+                $raw_val_min = (float)($d['waza_value_min'] ?? 0);
+                $raw_val_last = (float)($d['waza_value_last'] ?? 0);
+                $raw_val_last_min = (float)($d['waza_value_last_min'] ?? 0);
+
+                $is_hp_dep = false;
+                foreach ($attack_type as $at_slug) {
+                    if (strpos((string)$at_slug, 'hp') !== false) {
+                        $is_hp_dep = true;
+                        break;
+                    }
+                }
+
+                // 未移行旧データ（単発HP依存: waza_value=最小, waza_value_last=最大）の後方互換フォールバック
+                if ($is_hp_dep && $hits <= 1 && $raw_val_min <= 0 && $raw_val_last > 0) {
+                    $parsed_val = $raw_val_last;
+                    $parsed_val_min = $raw_val;
+                    $parsed_val_last = (float)0;
+                    $parsed_val_last_min = (float)0;
+                } else {
+                    $parsed_val = $raw_val;
+                    $parsed_val_min = $raw_val_min;
+                    $parsed_val_last = $raw_val_last;
+                    $parsed_val_last_min = $raw_val_last_min;
+                }
+
                 // タイムライン追加
                 $variant['timelines'][] = [
                     'type'            => $type,
@@ -2183,9 +2212,11 @@ function _parse_skill_groups_to_data($groups, $shift_type = 'none')
                     'killer_rate'     => (float)($d['advantage_rate'] ?? 0),
                     'target'          => $target_array,
                     'color_order'     => $color_order,
-                    'value'           => (float)($d['waza_value'] ?? 0),
-                    'value_last'      => (float)($d['waza_value_last'] ?? 0),
-                    'hit_count'       => (int)($d['hit_count'] ?? 1),
+                    'value'           => $parsed_val,
+                    'value_min'       => $parsed_val_min,
+                    'value_last'      => $parsed_val_last,
+                    'value_last_min'  => $parsed_val_last_min,
+                    'hit_count'       => $hits,
                     'is_moji_healing' => (bool)($d['is_moji_healing'] ?? false),
                     'resist_status'   => $d['target_status'] ?? '',
                     'token_id'        => $token_id,

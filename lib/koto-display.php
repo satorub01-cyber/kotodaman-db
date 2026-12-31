@@ -1259,30 +1259,73 @@ function get_koto_sugowaza_html($group_data, $condition_data = null, $skill_type
                             $attr_text = "{$attack_attr}属性";
                             $is_omni = !empty($item['omni_advantage']);
                             $omni_text = $is_omni ? "全属性に有利な" : "";
-                            $hit_count = isset($item['hit_count']) ? $item['hit_count'] : 1;
-                            $val_last  = isset($item['waza_value_last']) ? $item['waza_value_last'] : 0;
+                            $hit_count = isset($item['hit_count']) ? (int)$item['hit_count'] : 1;
+                            if ($hit_count < 1) $hit_count = 1;
 
                             // 計算用に文字列化される前の数値を保持しておく
-                            $raw_eff_val = isset($item['waza_value']) ? (float)$item['waza_value'] : 0;
+                            $raw_eff_val = (isset($item['waza_value']) && is_numeric($item['waza_value'])) ? (float)$item['waza_value'] : 0.0;
+                            $str_val_last = isset($item['waza_value_last']) ? trim((string)$item['waza_value_last']) : '';
+                            $raw_val_last = is_numeric($str_val_last) ? (float)$str_val_last : 0.0;
 
-                            if ($hit_count > 1) {
-                                if ($val_last > 0) {
-                                    $loop = $hit_count - 1;
-                                    $eff_val = "（{$eff_val}×{$loop}＋{$val_last}）";
-                                    $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => $loop];
-                                    $current_group_at_rate_array[] = ['rate' => (float)$val_last, 'hit_count' => 1];
-                                } else {
-                                    $eff_val = "（{$eff_val}×{$hit_count}）";
-                                    $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => $hit_count];
-                                }
-                            }
+                            $str_val_min = isset($item['waza_value_min']) ? trim((string)$item['waza_value_min']) : '';
+                            $raw_val_min = is_numeric($str_val_min) ? (float)$str_val_min : 0.0;
+
+                            $str_val_last_min = isset($item['waza_value_last_min']) ? trim((string)$item['waza_value_last_min']) : '';
+                            $raw_val_last_min = is_numeric($str_val_last_min) ? (float)$str_val_last_min : 0.0;
+
                             if ($rate_range_flag) {
-                                $base_phrase = "{$eff_val}～{$val_last}倍の{$omni_text}{$mod_text}{$attr_text}{$atk_noun}";
+                                // 未移行旧データ（単発HP依存: waza_value=最小, waza_value_last=最大）の後方互換判定
+                                if ($hit_count <= 1 && $raw_val_min <= 0 && $raw_val_last > 0) {
+                                    $disp_min = $eff_val;
+                                    $disp_max = $str_val_last;
+                                    $disp_min_last = '';
+                                    $disp_max_last = '';
+                                    $calc_max = $raw_val_last;
+                                    $calc_max_last = 0.0;
+                                } else {
+                                    $disp_min = ($raw_val_min > 0) ? $str_val_min : '（未入力）';
+                                    $disp_max = $eff_val;
+                                    $disp_min_last = ($raw_val_last_min > 0) ? $str_val_last_min : '';
+                                    $disp_max_last = ($raw_val_last > 0) ? $str_val_last : '';
+                                    $calc_max = $raw_eff_val;
+                                    $calc_max_last = $raw_val_last;
+                                }
+
+                                if ($hit_count <= 1) {
+                                    $range_expr = "{$disp_min}～{$disp_max}";
+                                    $current_group_at_rate_array[] = ['rate' => $calc_max, 'hit_count' => 1];
+                                } else {
+                                    $loop = $hit_count - 1;
+                                    $min_expr = ($disp_min_last !== '')
+                                        ? "（{$disp_min}×{$loop}＋{$disp_min_last}）"
+                                        : "（{$disp_min}×{$hit_count}）";
+                                    $max_expr = ($disp_max_last !== '')
+                                        ? "（{$disp_max}×{$loop}＋{$disp_max_last}）"
+                                        : "（{$disp_max}×{$hit_count}）";
+                                    $range_expr = "{$min_expr}～{$max_expr}";
+                                    if ($calc_max_last > 0) {
+                                        $current_group_at_rate_array[] = ['rate' => $calc_max, 'hit_count' => $loop];
+                                        $current_group_at_rate_array[] = ['rate' => $calc_max_last, 'hit_count' => 1];
+                                    } else {
+                                        $current_group_at_rate_array[] = ['rate' => $calc_max, 'hit_count' => $hit_count];
+                                    }
+                                }
+                                $base_phrase = "{$range_expr}倍の{$omni_text}{$mod_text}{$attr_text}{$atk_noun}";
                             } else {
+                                if ($hit_count > 1) {
+                                    if ($raw_val_last > 0) {
+                                        $loop = $hit_count - 1;
+                                        $eff_val = "（{$eff_val}×{$loop}＋{$str_val_last}）";
+                                        $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => $loop];
+                                        $current_group_at_rate_array[] = ['rate' => $raw_val_last, 'hit_count' => 1];
+                                    } else {
+                                        $eff_val = "（{$eff_val}×{$hit_count}）";
+                                        $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => $hit_count];
+                                    }
+                                } else {
+                                    $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => 1];
+                                }
                                 $base_phrase = "{$saidai_text}{$eff_val}倍の{$omni_text}{$mod_text}{$attr_text}{$atk_noun}";
-                            }
-                            if ($hit_count <= 1) {
-                                $current_group_at_rate_array[] = ['rate' => $raw_eff_val, 'hit_count' => 1];
                             }
 
                             $effect_text = "{$target_name}に{$base_phrase}";

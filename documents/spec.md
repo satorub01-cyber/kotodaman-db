@@ -914,8 +914,10 @@ $result=[ //以下の連想配列の配列
             ]
         ]
         [color_order]=>[]strの配列
-        [value]=>バフの値、倍率などfloat
-        [value_last]=>連撃の最後、HP上昇倍率の最大倍率float
+        [value]=>バフの値、倍率など（HP依存攻撃時も最大倍率）float
+        [value_min]=>HP依存攻撃の通常段最小倍率float
+        [value_last]=>連撃の最終段倍率（HP依存連撃時も最終段最大倍率）float
+        [value_last_min]=>HP依存連撃の最終段最小倍率float
         [hit_count]=>攻撃回数int
         [is_moji_healing]=>文字数回復bool
         [resist_status]=>防ぐ状態異常str
