@@ -101,6 +101,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_692d15ae17188",
                     "sub_fields": [
                         {
                             "key": "field_69397ce6c85d2",
@@ -277,11 +281,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_692d15ae17188"
+                    ]
                 },
                 {
                     "key": "field_6932ed164e618",
@@ -371,6 +371,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_692d15ae17188",
                     "sub_fields": [
                         {
                             "key": "field_69397bde6ca52",
@@ -547,11 +551,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_692d15ae17188"
+                    ]
                 },
                 {
                     "key": "field_6934341585724",
@@ -1342,6 +1342,7 @@
                         "kokusen": "黒閃",
                         "kyouwa": "協和",
                         "weak_discover": "弱点発見",
+                        "reward_up": "報酬増加",
                         "other": "その他"
                     },
                     "default_value": false,
@@ -1546,6 +1547,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_692d15ae17188",
                     "sub_fields": [
                         {
                             "key": "field_69350ba5cdc5e",
@@ -1721,11 +1726,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_692d15ae17188"
+                    ]
                 },
                 {
                     "key": "field_69397ab2fa505",
@@ -2413,6 +2414,8 @@
                     "acfe_group_modal_close": 1,
                     "acfe_group_modal_button": "",
                     "acfe_group_modal_size": "medium",
+                    "acfe_seamless_style": 0,
+                    "parent_repeater": "field_693981d87156a",
                     "sub_fields": [
                         {
                             "key": "field_693981d871589",
@@ -2589,9 +2592,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_seamless_style": 0,
-                    "parent_repeater": "field_693981d87156a"
+                    ]
                 },
                 {
                     "key": "field_693981d87158e",
@@ -2681,6 +2682,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_693981d87156a",
                     "sub_fields": [
                         {
                             "key": "field_693981d871591",
@@ -2857,11 +2862,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_693981d87156a"
+                    ]
                 },
                 {
                     "key": "field_693981d871596",
@@ -3658,6 +3659,7 @@
                         "kokusen": "黒閃",
                         "kyouwa": "協和",
                         "weak_discover": "弱点発見",
+                        "reward_up": "報酬増加",
                         "other": "その他"
                     },
                     "default_value": false,
@@ -4117,6 +4119,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_693981d87156a",
                     "sub_fields": [
                         {
                             "key": "field_693981d9715b2",
@@ -4295,11 +4301,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_693981d87156a"
+                    ]
                 },
                 {
                     "key": "field_693981d9715b7",
@@ -4629,6 +4631,53 @@
                     "parent_repeater": "field_693981d87156a"
                 }
             ]
+        },
+        {
+            "key": "field_6932f5c74e619",
+            "label": "その他のとくせい",
+            "name": "other_traits",
+            "aria-label": "",
+            "type": "select",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": [
+                [
+                    {
+                        "field": "field_6932ed164e618",
+                        "operator": "==",
+                        "value": "other_traits"
+                    }
+                ]
+            ],
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "choices": {
+                "combo_plus": "コンボ＋",
+                "penetration": "バリア貫通",
+                "over_healing": "オーバーヒール",
+                "exp_up": "経験値up",
+                "pressure_break": "重圧の上限解放",
+                "kokusen": "黒閃",
+                "kyouwa": "協和",
+                "weak_discover": "弱点発見",
+                "reward_up": "報酬増加",
+                "other": "その他"
+            },
+            "default_value": false,
+            "return_format": "value",
+            "multiple": 0,
+            "allow_null": 0,
+            "allow_in_bindings": 0,
+            "ui": 0,
+            "ajax": 0,
+            "placeholder": "",
+            "create_options": 0,
+            "save_options": 0,
+            "allow_custom": 0,
+            "search_placeholder": ""
         }
     ],
     "location": [
@@ -4650,8 +4699,9 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": true,
     "ai_description": "",
+    "allow_ai_access": false,
     "acfe": {
         "autosync": [
             "json"
@@ -4663,5 +4713,5 @@
             }
         ]
     },
-    "modified": 1794311718
+    "modified": 1798693985
 }

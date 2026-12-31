@@ -144,6 +144,8 @@
                     "acfe_group_modal_close": 1,
                     "acfe_group_modal_button": "",
                     "acfe_group_modal_size": "medium",
+                    "acfe_seamless_style": 0,
+                    "parent_repeater": "field_699fd579cebf1",
                     "sub_fields": [
                         {
                             "key": "field_699fd57bcec11",
@@ -316,9 +318,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_seamless_style": 0,
-                    "parent_repeater": "field_699fd579cebf1"
+                    ]
                 },
                 {
                     "key": "field_699fd57bcec16",
@@ -406,6 +406,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_699fd579cebf1",
                     "sub_fields": [
                         {
                             "key": "field_699fd57bcec19",
@@ -578,11 +582,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_699fd579cebf1"
+                    ]
                 },
                 {
                     "key": "field_699fd57bcec1e",
@@ -1329,6 +1329,10 @@
                         "over_healing": "オーバーヒール",
                         "exp_up": "経験値up",
                         "pressure_break": "重圧の上限解放",
+                        "kokusen": "黒閃",
+                        "kyouwa": "協和",
+                        "weak_discover": "弱点発見",
+                        "reward_up": "報酬増加",
                         "other": "その他"
                     },
                     "default_value": false,
@@ -1454,6 +1458,7 @@
                     "collapsed": "",
                     "button_label": "行を追加",
                     "rows_per_page": 20,
+                    "parent_repeater": "field_699fd579cebf1",
                     "sub_fields": [
                         {
                             "key": "field_699fd57bcec34",
@@ -1676,8 +1681,7 @@
                             "search_placeholder": "",
                             "parent_repeater": "field_699fd57bcec33"
                         }
-                    ],
-                    "parent_repeater": "field_699fd579cebf1"
+                    ]
                 },
                 {
                     "key": "field_699fd57bcec3a",
@@ -1779,6 +1783,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_699fd579cebf1",
                     "sub_fields": [
                         {
                             "key": "field_699fd57bcec3b",
@@ -1955,11 +1963,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_699fd579cebf1"
+                    ]
                 },
                 {
                     "key": "field_699fd57bcec40",
@@ -2796,6 +2800,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_6956221321194",
                     "sub_fields": [
                         {
                             "key": "field_6956249773922",
@@ -2972,11 +2980,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_6956221321194"
+                    ]
                 },
                 {
                     "key": "field_6956244d2119e",
@@ -3232,5 +3236,5 @@
             }
         ]
     },
-    "modified": 1797858045
+    "modified": 1798694059
 }

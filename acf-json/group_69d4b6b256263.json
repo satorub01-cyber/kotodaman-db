@@ -1312,7 +1312,9 @@
                         "exp_up": "経験値up",
                         "pressure_break": "重圧の上限解放",
                         "kokusen": "黒閃",
-                        "ignore_disad": "不利属性無視",
+                        "kyouwa": "協和",
+                        "weak_discover": "弱点発見",
+                        "reward_up": "報酬増加",
                         "other": "その他"
                     },
                     "default_value": false,
@@ -2321,18 +2323,19 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": true,
     "ai_description": "",
-    "acfe_autosync": [
-        "json"
-    ],
-    "acfe_form": 0,
-    "acfe_meta": {
-        "acfcloneindex": {
-            "acfe_meta_key": "",
-            "acfe_meta_value": ""
-        }
-    },
-    "acfe_note": "",
-    "modified": 1777188409
+    "allow_ai_access": false,
+    "modified": 1798694080,
+    "acfe": {
+        "meta": [
+            {
+                "key": "",
+                "value": ""
+            }
+        ],
+        "autosync": [
+            "json"
+        ]
+    }
 }

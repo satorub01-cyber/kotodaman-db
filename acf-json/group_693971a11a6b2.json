@@ -112,6 +112,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_693981fe6d220",
                     "sub_fields": [
                         {
                             "key": "field_693982016d268",
@@ -288,11 +292,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_693981fe6d220"
+                    ]
                 },
                 {
                     "key": "field_693981ff6d23e",
@@ -311,6 +311,10 @@
                     "layout": "block",
                     "acfe_seamless_style": 0,
                     "acfe_group_modal": 0,
+                    "acfe_group_modal_close": 0,
+                    "acfe_group_modal_button": "",
+                    "acfe_group_modal_size": "large",
+                    "parent_repeater": "field_693981fe6d220",
                     "sub_fields": [
                         {
                             "key": "field_693981ff6d23f",
@@ -487,11 +491,7 @@
                             "prepend": "",
                             "append": ""
                         }
-                    ],
-                    "acfe_group_modal_close": 0,
-                    "acfe_group_modal_button": "",
-                    "acfe_group_modal_size": "large",
-                    "parent_repeater": "field_693981fe6d220"
+                    ]
                 },
                 {
                     "key": "field_693981ff6d244",
@@ -1787,6 +1787,10 @@
                         "over_healing": "オーバーヒール",
                         "exp_up": "経験値up",
                         "pressure_break": "重圧の上限解放",
+                        "kokusen": "黒閃",
+                        "kyouwa": "協和",
+                        "weak_discover": "弱点発見",
+                        "reward_up": "報酬増加",
                         "other": "その他"
                     },
                     "default_value": false,
@@ -2305,8 +2309,9 @@
     "description": "",
     "show_in_rest": 0,
     "display_title": "",
-    "allow_ai_access": false,
+    "enable_acf_abilities": true,
     "ai_description": "",
+    "allow_ai_access": false,
     "acfe": {
         "autosync": [
             "json"
@@ -2318,5 +2323,5 @@
             }
         ]
     },
-    "modified": 1784345037
+    "modified": 1798694006
 }
