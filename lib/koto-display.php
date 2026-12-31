@@ -694,7 +694,8 @@ function get_koto_trait_text_from_row($row)
                 $effect_text = "協和：オーバークリティカルが発生するたび、自身にとくせい「ドロー時、2ターンの間、自身に" . koto_get_buff_icon_html('crit', 'buff', 1) . "」「弱点を突いた時のダメージ10%UP」「自身の文字が「む・お・ん」のとき威力5%UP」を付与する（累積可能）";
             } elseif ($sub === 'weak_discover') {
                 $effect_text = "このキャラを編成すると弱点が見えるようになる";
-
+            } elseif($sub === 'reward_up'){
+                $effect_text = "とくせい報酬が2枠追加され、EXボーナス報酬（10枠）の発生率が5%UPする";
             }
             break;
 
