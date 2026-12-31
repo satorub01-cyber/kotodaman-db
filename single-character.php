@@ -658,16 +658,18 @@ if (is_array($add_trait)) {
         $add_trait_text = $add_trait_text . '<br>';
     }
 }
-$target_map = ['selected' => '選択したコトダマン', 'hand_ally' => '手札の味方', 'all_oppo' => '敵全体', 'single_oppo' => '敵単体'];
-$target_text = isset($target_map[$effect_target]) ? $target_map[$effect_target] : '対象';
-$buff_stat = ($add_effect_type === 'buff') ? 'atk' : 'def';
-$buff_dir  = ($add_effect_type === 'buff') ? 'buff' : 'debuff';
-$buff_icon = function_exists('koto_get_buff_icon_html')
-    ? koto_get_buff_icon_html($buff_stat, $buff_dir, $effect_val)
-    : (($add_effect_type === 'buff' ? 'ATK' : 'DEF') . $effect_val . '段階' . ($add_effect_type === 'buff' ? 'バフ' : 'デバフ'));
-$turn_text = $effect_turn ? "{$effect_turn}ターンの間、" : '';
-$auto_summary = "{$target_text}に{$turn_text}{$buff_icon}";
-if ($add_trait_text) $auto_summary = '';
+$auto_summary = '';
+if (($add_effect_type === 'buff' || $add_effect_type === 'debuff') && $effect_val !== null && $effect_val !== '') {
+    $target_map = ['selected' => '選択したコトダマン', 'hand_ally' => '手札の味方', 'all_oppo' => '敵全体', 'single_oppo' => '敵単体'];
+    $target_text = isset($target_map[$effect_target]) ? $target_map[$effect_target] : '対象';
+    $buff_stat = ($add_effect_type === 'buff') ? 'atk' : 'def';
+    $buff_dir  = ($add_effect_type === 'buff') ? 'buff' : 'debuff';
+    $buff_icon = function_exists('koto_get_buff_icon_html')
+        ? koto_get_buff_icon_html($buff_stat, $buff_dir, $effect_val)
+        : (($add_effect_type === 'buff' ? 'ATK' : 'DEF') . $effect_val . '段階' . ($add_effect_type === 'buff' ? 'バフ' : 'デバフ'));
+    $turn_text = $effect_turn ? "{$effect_turn}ターンの間、" : '';
+    $auto_summary = "{$target_text}に{$turn_text}{$buff_icon}";
+}
 if ($ex_name || $ex_label): // 名前か種類のどちらかがあれば表示
 ?>
     <div class="skill-card card-ex">
@@ -687,16 +689,18 @@ if ($ex_name || $ex_label): // 名前か種類のどちらかがあれば表示
 
                             <div style="font-size: 0.95em; color: #555;">
                                 <span class="ex-skill-name" style="font-weight:bold;">&lt;<?php echo esc_html($ex_name); ?>&gt;</span>
-                                <?php if ($ex_name === "サーチ"): ?>
+                                <?php if ($ex_name !== null && mb_strpos((string)$ex_name, 'サーチ') !== false && $priority_text !== ''): ?>
                                     <span class="ex-priority-text">(<?php echo koto_replace_icons(esc_html($priority_text)); ?>優先)</span>
                                 <?php endif; ?>
                             </div>
                         </div>
 
-                        <div class="ex-effect-line" style="margin-top:5px;">
-                            <span class="label-tag tag-effect">効果</span>
-                            <span class="ex-description"><?php echo function_exists('koto_replace_icons') ? koto_replace_icons($auto_summary) : $auto_summary; ?></span>
-                        </div>
+                        <?php if ($auto_summary !== ''): ?>
+                            <div class="ex-effect-line" style="margin-top:5px;">
+                                <span class="label-tag tag-effect">効果</span>
+                                <span class="ex-description"><?php echo function_exists('koto_replace_icons') ? koto_replace_icons($auto_summary) : $auto_summary; ?></span>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <div class="ex-acc-icon">▼</div>
                 </div>
