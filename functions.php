@@ -56,8 +56,8 @@ require_once $theme_dir . '/lib/ogp/loader.php';
 require_once $theme_dir . '/lib/admin/admin-setup.php';
 require_once $theme_dir . '/lib/admin/acf-bulk-manager/loader.php';
 
-// 一時移行ツール（HP依存攻撃データ移行：移行完了後はこの1行を削除・コメントアウトするだけで撤去可能）
-require_once $theme_dir . '/lib/migrations/migrate-hp-attack-fields.php';
+// 一時移行ツール（HP依存攻撃データ移行：移行完了のためコメントアウト済み）
+// require_once $theme_dir . '/lib/migrations/migrate-hp-attack-fields.php';
 
 // 開発・メンテナンス用デバッグツール
 require_once $theme_dir . '/lib/debug-tools.php';
